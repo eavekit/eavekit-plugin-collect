@@ -1,0 +1,247 @@
+import json
+
+import pytest
+from conftest import PAGE, SCHOOL, one
+
+from eavekit_collect import service, store
+
+MASTER = bytes(range(32))
+
+
+def test_signature_as_agreed():
+    """和软件那边约定的例子，两边都要算出一样的。"""
+    assert service.head_of(MASTER, "dawn-tick") == "X-9a873c70dacc"
+    for build, key, mark in (
+        ("0.17.0/windows", "42f98439aeab09d9743f55ccd192eb6c6c0250ba1b095c89d8cc346a4075688d", "7d2fa0fbb7ffd8a729fd14b897f10fe4792b1c0bdd4d1242bec0a6a4e6251d75"),
+        ("0.17.0-beta.1/windows", "bcb9ccf719356ec6dc2bf054ceef95b31c8b08f58cd2aa312a16c5bd5709fee6", "be7b7a41a568b6bb2259a371cb5f86d70b5acb40d3d8ca6e243c9d781971b057"),
+    ):
+        assert service.key_of(MASTER, "dawn-tick", build).hex() == key
+        assert service.sign(MASTER, "dawn-tick", "school", build, "1798261200", f"{1:032x}", b'{"version":1}') == mark
+
+
+def test_whole_way(ready):
+    master = ready.key()
+    assert ready.out.get(ready.door).json() == {"open": True, "version": 1, "max": 65536, "now": 1798261200}
+    got = ready.give(master)
+    assert got.status_code == 201
+    slip = got.json()["receipt"]
+    assert ready.ask(slip).json() == {"state": "new"}
+    (row,) = ready.items()
+    assert (row["label"], row["sure"], row["people"], row["done"]) == ("某某大学", True, 1, False)
+    (held,) = ready.web.get(f"/collect/items/{row['id']}").json()["bodies"]
+    assert held["data"] == one() and held["build"] == "0.17.0/windows"
+    ready.web.post(f"/collect/items/{row['id']}/done", json={"note": "预设 0.4.0"})
+    assert ready.ask(slip).json() == {"state": "done", "note": "预设 0.4.0"}
+    assert ready.rows(store.body) == [] and ready.items()[0]["done"]
+    assert ready.give(master).status_code == 201 and len(ready.items()) == 2  # 做好以后又有人交，另起一条
+
+
+def test_starts_closed(world):
+    world.form()
+    assert world.out.get(world.door).json()["open"] is False
+    assert world.give().status_code == 503 and world.out.get("/collect/give/dawn-tick/none").status_code == 404
+
+
+@pytest.mark.parametrize("field,value", [
+    ("version", 2), ("version", True), ("school", ""), ("school", "长" * 41), ("school", "学号 20240101"), ("school", "a@b.c"), ("school", "一\n二"), ("host", "https://a.cn/x?y=1"),
+    ("host", "ftp://a.cn"), ("host", "https://a:b@c.cn"), ("system", "unknown"), ("by", "hand"), ("entry", "/a?x=1"), ("entry", "/a;jsessionid=1"), ("entry", "/s/20240101"),
+    ("page", ""),    ("page", "<td>张三</td>"), ("page", None), ("app", {"version": "1"}), ("app", {"version": "1", "platform": "windows", "id": "1"}), ("app", "0.17.0/windows"),
+])
+def test_bad_field_is_named_and_nothing_is_kept(ready, field, value):
+    got = ready.give(**{field: value})
+    assert got.status_code == 422 and got.json()["field"] == field
+    assert ready.items() == [] and ready.rows(store.seen) == []
+
+
+def test_inside_and_extra(ready):
+    assert ready.give(mapping={"headerRow": "1"}).json()["field"] == "mapping.headerRow"
+    assert ready.give(periods=[{"periodNo": 1, "start": "8:00", "end": "08:45"}]).json()["field"] == "periods.start"
+    assert ready.give(periods=[{"periodNo": 1, "start": "08:00", "end": "08:45"}] * 25).json()["field"] == "periods"
+    assert ready.give(name="张三").status_code == 422
+    assert ready.give(entry="/jwglxt/kbcx/index.html", host="http://jw.example.edu.cn:8080", periods=[{"periodNo": 1, "start": "08:00", "end": "08:45"}]).status_code == 201
+
+
+@pytest.mark.parametrize("raw", [b"", b"[]", b"1", b"{", b"\xff", b'{"version":NaN}', b'{"version":1.0}', b"[" * 60000, b'{"version":1,"version":1}'])
+def test_not_even_json(ready, raw):
+    assert ready.out.post(ready.door, content=raw).status_code == 422
+
+
+def test_same_key_twice_is_refused(ready):
+    raw = json.dumps(one(), ensure_ascii=False)
+    assert ready.give(raw=(raw[:-1] + ', "school": "另一所"}').encode()).status_code == 422
+
+
+def test_too_big(ready):
+    assert ready.out.post(ready.door, content=b" " * 65537).status_code == 413
+    ready.form(limits={"bytes": 1024})
+    assert ready.give(page=PAGE * 5).status_code == 413
+
+
+def test_wrong_signatures(ready):
+    master, raw, now = ready.key(), json.dumps(one()).encode(), int(ready.site.clock.timestamp())
+    (name, good), = ready.head(master, raw).items()
+    build, at, nonce, mark = good.split(";")
+    for bad in ("x", ";;;", f"0.17.0/android;{at};{nonce};{mark}", f"{build};{int(at) + 1};{nonce};{mark}", f"{build};{at};{99:032x};{mark}",
+                good[:-1] + ("0" if good[-1] != "0" else "1")):
+        assert ready.give(raw=raw, head={name: bad}).status_code == 401
+    assert ready.give(raw=raw + b" ", head={name: good}).status_code == 401
+    for off in (-601, 601):
+        assert ready.give(raw=raw, head=ready.head(master, raw, at=now + off)).status_code == 401
+    assert ready.items() == []
+    assert ready.give(raw=raw, head={name: good}).status_code == 201
+    assert ready.give(raw=raw, head={name: good}).status_code == 401  # 用过了
+    other = ready.give(raw=raw, head=ready.head(master, raw, build="0.16.0/windows"))
+    assert other.status_code == 422 and other.json()["field"] == "app"  # 签名里的版本和内容里写的不一样
+
+
+def test_stop_one_build(ready):
+    master, stop = ready.key(), {"app": "dawn-tick", "build": "0.17.0/windows"}
+    ready.web.post("/collect/stops", json=stop | {"off": True})
+    assert ready.look()["stops"] == [stop] and ready.give(master).status_code == 401
+    app = {"version": "0.17.0-beta.1", "platform": "windows"}
+    raw = json.dumps(one(app=app)).encode()
+    assert ready.give(raw=raw, head=ready.head(master, raw, build="0.17.0-beta.1/windows")).status_code == 201
+    ready.web.post("/collect/stops", json=stop | {"off": False})
+    assert ready.give(master).status_code == 201
+
+
+def test_two_keys_then_drop_the_old(ready):
+    old, new = ready.key(), ready.key()
+    assert ready.web.post("/collect/keys", json={"app": "dawn-tick"}).status_code == 409
+    assert ready.give(old).status_code == ready.give(new).status_code == 201
+    ready.web.post(f"/collect/keys/{ready.look()['keys'][0]['id']}/remove")
+    assert ready.give(old).status_code == 201  # 名字认不出来了，按没核对来源算
+    assert sorted((r["sure"], r["people"]) for r in ready.items()) == [(False, 1), (True, 2)]
+    assert old.hex() not in json.dumps(ready.look()) and old.hex() not in str(ready.rows(store.key))
+
+
+def test_same_school_is_one_row(ready):
+    """一样的只记次数，不一样的最多留三份。"""
+    master = ready.key()
+    for n in (1, 1, 2, 3, 4):
+        assert ready.give(master, page=f"<td>课程{n}</td>").status_code == 201
+    (row,) = ready.items()
+    assert row["people"] == 5 and len(ready.rows(store.body)) == 3
+    ready.give(master, school="另一所大学")
+    assert len(ready.items()) == 2
+
+
+def test_daily_share(ready):
+    ready.form(limits={"each": 3, "total": 4, "loose_each": 1, "loose_total": 1})
+    master = ready.key()
+    schools = lambda *names, key=None: [ready.give(key, school=n).status_code for n in names]
+    assert schools("甲", "乙") == [201, 429]  # 没核对来源的自己一份，占不到别人的
+    assert schools("甲", "乙", "丙", "丁", key=master) == [201, 201, 201, 429]
+    assert ready.give(master, school="甲").status_code == 201  # 合并的不占
+    ready.site.client_ip = lambda request: "203.0.113.9"
+    assert schools("丁", "戊", key=master) == [201, 429]
+    assert "203.0.113.9" not in str(ready.rows(store.seen))
+    ready.later(days=1)
+    assert ready.rows(store.seen) == [] and ready.give(master, school="戊").status_code == 201
+
+
+def test_merged_ones_are_counted_too(ready):
+    ready.form(limits={"loose_each": 1, "loose_total": 1})
+    assert [ready.give().status_code for _ in range(12)] == [201] * 11 + [429]
+
+
+def test_full_stops_by_itself(ready):
+    ready.form(limits={"waiting": 1})
+    slip = ready.give().json()["receipt"]
+    assert ready.out.get(ready.door).json()["open"] is False
+    assert ready.give(school="另一所").status_code == 503 and ready.give().status_code == 201  # 合并的照收
+    with ready.site.session() as db:
+        assert "学校适配停收了" in ready.plugin.checks(db)["collect dawn-tick/school"]
+    ready.ask(slip, "withdraw")
+    ready.web.post(f"/collect/items/{ready.items()[0]['id']}/done", json={})
+    assert ready.out.get(ready.door).json()["open"] is True
+    with ready.site.session() as db:
+        assert ready.plugin.checks(db) == {}
+
+
+def test_out_of_space(ready):
+    ready.site.stored["collect_space"] = 1
+    ready.give()
+    with ready.site.session() as db:
+        db.execute(store.body.update().values(size=1 << 20))
+        db.commit()
+    assert ready.give(school="另一所").status_code == 503 and ready.out.get(ready.door).json()["open"] is False
+
+
+def test_withdraw(ready):
+    first, twin, other = (ready.give(page=p).json()["receipt"] for p in (PAGE, PAGE, "<td>课程9</td>"))
+    assert ready.ask(first, "withdraw").status_code == ready.ask(first, "withdraw").status_code == 204
+    assert ready.ask(first).json() == {"state": "gone"} and len(ready.rows(store.body)) == 2  # 有人交过一样的，内容还在
+    ready.ask(twin, "withdraw")
+    assert len(ready.rows(store.body)) == 1 and ready.items()[0]["people"] == 1
+    ready.ask(other, "withdraw")
+    assert ready.items() == [] == ready.rows(store.body) == ready.rows(store.receipt)
+    assert ready.ask("没有这张", "withdraw").status_code == 204 and ready.ask("没有这张").json() == {"state": "gone"}
+
+
+def test_receipt_only_opens_its_own(ready):
+    slip = ready.give().json()["receipt"]
+    ready.form(name="other")
+    assert ready.out.post("/collect/give/dawn-tick/other/state", json={"receipt": slip}).json() == {"state": "gone"}
+    ready.out.post("/collect/give/dawn-tick/other/withdraw", json={"receipt": slip})
+    assert ready.ask(slip).json() == {"state": "new"} and slip not in str(ready.rows(store.receipt))
+
+
+def test_gone_after_180_days(ready):
+    old = ready.give().json()["receipt"]
+    ready.later(days=100)
+    new = ready.give(page="<td>课程9</td>").json()["receipt"]
+    ready.web.post(f"/collect/items/{ready.items()[0]['id']}/done", json={"note": "好了"})
+    ready.later(days=80, seconds=1)
+    assert ready.ask(old).json() == {"state": "gone"} and ready.ask(new).json()["state"] == "done"
+    ready.later(days=100)
+    assert ready.items() == [] == ready.rows(store.receipt)
+
+
+def test_remove(ready):
+    slip = ready.give().json()["receipt"]
+    ready.web.post(f"/collect/items/{ready.items()[0]['id']}/remove")
+    assert ready.ask(slip).json() == {"state": "gone"}
+    ready.give(ready.key())
+    ready.web.post(f"/collect/forms/{ready.look()['forms'][0]['id']}/remove")
+    assert ready.look()["forms"] == [] and not any(ready.rows(t) for t in (store.item, store.body, store.receipt, store.once))
+
+
+def test_who_may(ready):
+    reader, nobody = ready.lab.client("collect:read"), ready.lab.client("")
+    assert reader.get("/collect").status_code == 200 and nobody.get("/collect").status_code == 403 and ready.out.get("/collect").status_code == 401
+    for path, body in (("/forms", SCHOOL), ("/keys", {"app": "a"}), ("/stops", {"app": "a", "build": "1/a", "off": True}), ("/forms/1/switch", {"open": True})):
+        assert reader.post("/collect" + path, json=body).status_code == 403
+    ready.site.verified = False
+    for path, body in (("/forms", SCHOOL), ("/keys", {"app": "a"}), ("/keys/1/remove", None), ("/forms/1/remove", None)):
+        assert ready.web.post("/collect" + path, json=body).status_code == 428
+
+
+@pytest.mark.parametrize("change", [
+    {"label": "none"}, {"label": "page"}, {"fields": [{"key": "a", "name": "甲", "kind": "text", "most": 5}], "label": "a"}, {"limits": {"bytes": 65537}},
+    {"fields": SCHOOL["fields"] + [SCHOOL["fields"][0]]}, {"fields": [{"key": "a", "name": "甲", "kind": "file"}]},
+    {"fields": [{"key": "a", "name": "甲", "kind": "text", "same": True}], "label": "a"},
+])
+def test_bad_forms(world, change):
+    assert world.web.post("/collect/forms", json=SCHOOL | change).status_code == 422
+
+
+def test_reading_writes_nothing(ready):
+    """站点给 GET 用的是只读的连接。"""
+    ready.give()
+    with ready.site.engine().connect() as c:
+        before = [c.execute(t.select()).all() for t in store.meta.sorted_tables]
+    for path in (ready.door, "/collect", "/collect/forms/1/items", f"/collect/items/{ready.items()[0]['id']}"):
+        assert ready.out.get(path, headers={"x-can": "collect:read"}).status_code == 200
+    with ready.site.engine().connect() as c:
+        assert before == [c.execute(t.select()).all() for t in store.meta.sorted_tables]
+
+
+def test_kept_out_of_backups(world):
+    marked = {t.name for t in store.meta.sorted_tables if t.comment == store.ASIDE}
+    assert marked == {"collect_item", "collect_body", "collect_receipt", "collect_seen", "collect_once"}
+    engine = world.site.engine()
+    if engine.dialect.name == "postgresql":
+        with engine.connect() as c:
+            off = {r[0] for r in c.exec_driver_sql("SELECT relname FROM pg_class WHERE relkind = 'r' AND relpersistence = 'u'")}
+        assert off == marked

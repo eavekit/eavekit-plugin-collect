@@ -1,0 +1,36 @@
+[project]
+name = "eavekit-collect"
+version = "0.1.0+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
+description = "软件的用户自愿交内容，由站长定收什么：查字段、验来源、能撤回、到期删"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["eavekit>=0.1.23,<0.2"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27", "psycopg[binary]>=3.2"]
+
+[project.entry-points."eavekit.plugins"]
+collect = "eavekit_collect:Collect"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["eavekit_collect"]
+
+[tool.setuptools.package-data]
+eavekit_collect = ["icon.svg", "shots/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 180
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008", "E731"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["eavekit_collect"]

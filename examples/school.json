@@ -1,0 +1,28 @@
+{
+  "app": "dawn-tick",
+  "name": "school",
+  "title": "学校适配",
+  "label": "school",
+  "fields": [
+    {"key": "version", "name": "写法的版本", "kind": "number", "least": 1, "most": 1},
+    {"key": "school", "name": "学校", "kind": "text", "most": 40, "same": true},
+    {"key": "host", "name": "教务网址", "kind": "host", "same": true},
+    {"key": "system", "name": "系统", "kind": "choice", "choices": ["jwglxt", "qzdatasource", "urp", "other"], "same": true},
+    {"key": "entry", "name": "课表入口", "kind": "path", "must": false},
+    {"key": "by", "name": "怎么认的", "kind": "choice", "choices": ["auto", "mapping", "ai", "failed"],
+      "said": {"auto": "自动认出来的", "mapping": "自己对的列", "ai": "AI 认的", "failed": "没认出来"}},
+    {"key": "mapping", "name": "对的列", "kind": "group", "must": false, "fields": [
+      {"key": "headerRow", "name": "表头在第几行", "kind": "number", "most": 200, "must": false},
+      {"key": "dayStartColumn", "name": "星期从第几列起", "kind": "number", "most": 200, "must": false},
+      {"key": "dayCount", "name": "几天", "kind": "number", "most": 7, "must": false},
+      {"key": "periodColumn", "name": "节次在第几列", "kind": "number", "most": 200, "must": false}
+    ]},
+    {"key": "periods", "name": "作息", "kind": "rows", "most": 24, "must": false, "fields": [
+      {"key": "periodNo", "name": "第几节", "kind": "number", "least": 1, "most": 24},
+      {"key": "start", "name": "开始", "kind": "clock"},
+      {"key": "end", "name": "结束", "kind": "clock"}
+    ]},
+    {"key": "page", "name": "遮过的课表", "kind": "shape", "most": 49152, "names": ["课程", "教师", "教室", "文字"], "times": true},
+    {"key": "app", "name": "软件", "kind": "build"}
+  ]
+}

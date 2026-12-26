@@ -1,0 +1,51 @@
+// 收集的前端：只有逻辑，页面由站点写。界面上的几块由站点传进来
+import { definePlugin } from 'eavekit-web'
+
+export const collectPlugin = ({ blocks = [], slots = {} } = {}) => definePlugin({ name: 'collect', protocol: '0.1', blocks, slots })
+
+export const size = n => n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1).replace('.0', '')} MB`
+
+/** 一个字段的值写成给人看的一行 */
+export const told = (part, value) => {
+  if (value === null || value === undefined) return '没有'
+  if (part.kind === 'choice') return part.said?.[value] || value
+  if (part.kind === 'build') return `${value.version}，${value.platform}`
+  if (part.kind === 'group') return part.fields.map(p => `${p.name} ${told(p, value[p.key])}`).join('，')
+  if (part.kind === 'rows') return value.map(row => part.fields.map(p => told(p, row[p.key])).join(' ')).join('；') || '没有'
+  return String(value)
+}
+
+// 用 Vue 的站点把 reactive 传进来，s 变了页面就跟着变。host.api 见协议第 10 节
+export const createCollect = ({ api }, { reactive = x => x } = {}) => {
+  const s = reactive({ box: null, rows: [], more: false, item: null })
+  const post = async (path, body) => { s.box = await api.post('/collect' + path, body) }
+  const load = async () => { s.box = await api.get('/collect') }
+  let turn = 0
+  /** 一种收集里收来的。keep 是前面的留着，接着往后取 */
+  const list = async (id, keep = false) => {
+    const mine = ++turn, had = keep ? s.rows : [], got = await api.get(`/collect/forms/${id}/items`, { after: had.length })
+    if (mine === turn) Object.assign(s, { rows: [...had, ...got.rows.filter(r => !had.some(x => x.id === r.id))], more: got.more })
+  }
+  const settle = async (row, path, body) => { await api.post(`/collect/items/${row.id}/${path}`, body); s.item = null; await Promise.all([load(), list(row.form)]) }
+  return {
+    s, load, list,
+    form: id => s.box.forms.find(f => f.id === id),
+    link: f => s.box.url ? `${s.box.url}/${f.app}/${f.name}` : '',
+    look: async id => { s.item = await api.get(`/collect/items/${id}`) },
+    /** 做好了，内容马上删。note 是做在哪一版，交的人看得到 */
+    done: (row, note) => settle(row, 'done', { note }),
+    drop: row => settle(row, 'remove'),
+    /** 能拿去改的写法，存的时候原样交回来 */
+    text: f => JSON.stringify(Object.fromEntries(['app', 'name', 'title', 'label', 'fields', 'limits'].map(k => [k, f[k]])), null, 2),
+    save: text => {
+      let form
+      try { form = JSON.parse(text) } catch { throw new Error('不是完整的 JSON，看看逗号和括号') }
+      return post('/forms', form)
+    },
+    open: (f, open) => post(`/forms/${f.id}/switch`, { open }),
+    remove: f => post(`/forms/${f.id}/remove`),
+    give: async app => (await api.post('/collect/keys', { app })).key,
+    takeBack: id => post(`/keys/${id}/remove`),
+    stop: (app, build, off) => post('/stops', { app, build, off })
+  }
+}

@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict'
+import { register } from 'node:module'
+import { test } from 'node:test'
+
+// 检查时不装 eavekit-web，给最小的替身。认不认得由框架那边拿真的再查一遍
+const stub = 'data:text/javascript,' + encodeURIComponent('export const definePlugin = x => x')
+register('data:text/javascript,' + encodeURIComponent(`export const resolve = (name, at, next) => name === 'eavekit-web' ? { url: ${JSON.stringify(stub)}, shortCircuit: true } : next(name, at)`))
+const { collectPlugin, createCollect, size, told } = await import('./index.js')
+
+test('报名字和版本', () => {
+  assert.deepEqual(collectPlugin(), { name: 'collect', protocol: '0.1', blocks: [], slots: {} })
+})
+test('大小和每种字段写成人看的', () => {
+  assert.deepEqual([500, 2048, 11276183, 512 << 20].map(size), ['500 B', '2 KB', '10.8 MB', '512 MB'])
+  const no = { key: 'n', name: '第几节', kind: 'number' }, at = { key: 'at', name: '开始', kind: 'clock' }
+  assert.deepEqual(['a', 'b'].map(x => told({ kind: 'choice', said: { a: '甲' } }, x)), ['甲', 'b'])
+  assert.equal(told({ kind: 'build' }, { version: '1.0', platform: 'web' }), '1.0，web')
+  assert.equal(told({ kind: 'group', fields: [no, at] }, { n: 0 }), '第几节 0，开始 没有')
+  assert.equal(told({ kind: 'rows', fields: [no, at] }, [{ n: 1, at: '08:00' }, { n: 2, at: '09:00' }]), '1 08:00；2 09:00')
+  assert.deepEqual([told({ kind: 'text' }, null), told({ kind: 'rows', fields: [] }, [])], ['没有', '没有'])
+})
+test('接着往后取，不重；换了一种以后，先前那次晚到的不要', async () => {
+  const wait = [], c = createCollect({ api: { get: (path, { after }) => new Promise(done => wait.push(rows => done({ rows: rows.map(id => ({ id })), more: true, path, after }))) } })
+  const first = c.list(1)
+  wait[0]([3, 2]); await first
+  const next = c.list(1, true)
+  wait[1]([2, 1]); await next
+  assert.deepEqual(c.s.rows.map(r => r.id), [3, 2, 1])
+  const late = c.list(1), now = c.list(2)
+  wait[3]([9]); wait[2]([1]); await Promise.all([late, now])
+  assert.deepEqual(c.s.rows.map(r => r.id), [9])
+})
+test('写错的 JSON 先说清楚，改的时候只带能改的几样', () => {
+  const c = createCollect({ api: {} })
+  assert.throws(() => c.save('{"app": '), /JSON/)
+  assert.deepEqual(Object.keys(JSON.parse(c.text({ id: 1, app: 'a', name: 'b', title: '丙', label: 'k', fields: [], limits: {}, open: true, fresh: 3 }))), ['app', 'name', 'title', 'label', 'fields', 'limits'])
+})

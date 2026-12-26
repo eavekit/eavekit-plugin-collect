@@ -1,0 +1,54 @@
+/* 都写在自己的范围里，放进 @layer，站点自己的样式总是优先。站点没给的变量用后面的默认值 */
+@layer plugin {
+[data-plugin="collect"] { --edge: var(--line, color-mix(in srgb, currentColor 22%, transparent)); --quiet: var(--soft, color-mix(in srgb, currentColor 72%, transparent)); max-width: 860px }
+[data-plugin="collect"] :is(h2, h3) { margin: 0 0 12px; line-height: 1.3 }
+[data-plugin="collect"] h3 { margin-top: 28px; font-size: 1.05em }
+[data-plugin="collect"] p { margin: 0 0 12px }
+[data-plugin="collect"] small { display: block; font-size: .875em; color: var(--quiet); overflow-wrap: anywhere }
+[data-plugin="collect"] :is(button, input, select, textarea) { font: inherit; box-sizing: border-box; min-height: 44px; padding: 0 14px; color: inherit; background: var(--tile, transparent); border: 1px solid var(--edge); border-radius: var(--round, 6px) }
+[data-plugin="collect"] button { cursor: pointer; white-space: nowrap }
+[data-plugin="collect"] button:hover:enabled { border-color: currentColor }
+[data-plugin="collect"] :is(button.main, button[aria-pressed="true"]) { background: var(--sun, #b93520); color: var(--on-sun, #fff); border-color: transparent; font-weight: 600 }
+[data-plugin="collect"] button:disabled { opacity: .5; cursor: not-allowed }
+[data-plugin="collect"] :is(input, select, textarea) { width: 100%; min-width: 0 }
+[data-plugin="collect"] label { display: block; margin: 0 0 12px }
+[data-plugin="collect"] label > span { display: block; margin-bottom: 4px; font-size: .875em; color: var(--quiet) }
+[data-plugin="collect"] nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px }
+[data-plugin="collect"] ul { list-style: none; margin: 0; padding: 0 }
+[data-plugin="collect"] li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--edge) }
+[data-plugin="collect"] .what { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere }
+[data-plugin="collect"] .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+[data-plugin="collect"] .acts:empty { display: none }
+[data-plugin="collect"] .ask { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px }
+[data-plugin="collect"] :is(.wrong, .bad) { color: var(--bad, light-dark(#a3201a, #ff9b8f)) }
+[data-plugin="collect"] .good { color: var(--good, light-dark(#1d6b3a, #8fd6a5)) }
+[data-plugin="collect"] .none { color: var(--quiet) }
+[data-plugin="collect"] :is(.wrong, .said):empty { margin: 0 }
+[data-plugin="collect"] h3 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px }
+[data-plugin="collect"] a { color: var(--link, inherit) }
+[data-plugin="collect"] summary { min-height: 44px; display: flex; align-items: center; cursor: pointer }
+[data-plugin="collect"] summary::before { content: "▸"; margin-right: 6px }
+[data-plugin="collect"] details[open] > summary::before { content: "▾" }
+[data-plugin="collect"] li > details { flex: 1 1 100%; min-width: 0 }
+[data-plugin="collect"] :is(details, .box) li { padding: 8px 0 }
+[data-plugin="collect"] .box { margin: 16px 0; padding: 16px; border: 1px solid var(--edge); border-radius: var(--round, 6px) }
+[data-plugin="collect"] li > .box { flex: 1 1 100%; box-sizing: border-box }
+[data-plugin="collect"] h3 button { font-size: 1rem; font-weight: 400 }
+[data-plugin="collect"] .box h3 { margin-top: 0 }
+[data-plugin="collect"] .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0 16px }
+[data-plugin="collect"] .tick { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 16px 0 0 }
+[data-plugin="collect"] .tick input { width: 20px; min-height: 20px; height: 20px; margin: 0 }
+[data-plugin="collect"] .tick > span { margin: 0; font-size: 1em; color: inherit }
+[data-plugin="collect"] code { display: block; padding: 10px 12px; margin: 0 0 12px; font-family: var(--mono, monospace); overflow-wrap: anywhere; background: color-mix(in srgb, currentColor 8%, transparent); border-radius: var(--round, 6px); user-select: all }
+[data-plugin="collect"] textarea { min-height: 88px; padding: 10px 14px; font-family: var(--mono, monospace); font-size: .875em }
+[data-plugin="collect"] li > form.box { flex: 1 1 100% }
+[data-plugin="collect"] .open { display: block; width: 100%; padding: 0; text-align: left; white-space: normal; background: none; border: 0 }
+[data-plugin="collect"] .open:hover b { text-decoration: underline }
+[data-plugin="collect"] .open small { margin-top: 2px }
+[data-plugin="collect"] dl { display: grid; grid-template-columns: minmax(5em, auto) minmax(0, 1fr); gap: 6px 16px; margin: 0 0 16px }
+[data-plugin="collect"] dt { color: var(--quiet) }
+[data-plugin="collect"] dd { margin: 0; overflow-wrap: anywhere }
+[data-plugin="collect"] pre { margin: 0 0 16px; padding: 10px 12px; max-height: 50vh; overflow: auto; font-family: var(--mono, monospace); font-size: .875em; white-space: pre-wrap; overflow-wrap: anywhere; background: color-mix(in srgb, currentColor 8%, transparent); border-radius: var(--round, 6px) }
+[data-plugin="collect"] h4 { margin: 0 0 6px; font-size: 1em }
+[data-plugin="collect"] textarea.long { min-height: 320px }
+}
