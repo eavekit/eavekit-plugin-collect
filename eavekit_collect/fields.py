@@ -46,24 +46,24 @@ class Part(BaseModel):
     @model_validator(mode="after")
     def fits(self) -> "Part":
         if self.kind in ("text", "number", "shape", "rows") and not self.most:
-            raise ValueError(f"{self.key} 要写 most")
+            raise ValueError(f"{self.key} 必须设置 most")
         if self.kind == "text" and self.most > 200:
-            raise ValueError(f"{self.key} 最多 200 个字")
+            raise ValueError(f"{self.key} 不能超过 200 个字")
         if (self.kind == "choice") != bool(self.choices):
-            raise ValueError(f"{self.key}：choice 要写 choices，别的不写")
+            raise ValueError(f"{self.key}：仅 choice 类型需要设置 choices")
         if (self.kind in ("group", "rows")) != bool(self.fields):
-            raise ValueError(f"{self.key}：group 和 rows 要写 fields，别的不写")
+            raise ValueError(f"{self.key}：仅 group 和 rows 类型需要设置 fields")
         if any(p.fields or p.kind == "shape" for p in self.fields):
-            raise ValueError(f"{self.key} 里面不能再套一层")
+            raise ValueError(f"{self.key} 不支持多层嵌套")
         if any(not re.fullmatch(r"[\u3400-\u9fffA-Za-z]{1,10}", n) for n in self.names):
-            raise ValueError(f"{self.key} 的 names 只能是一到十个汉字或字母")
+            raise ValueError(f"{self.key} 的 names 必须是 1 到 10 个汉字或字母")
         apart([p.key for p in self.fields])
         return self
 
 
 def apart(keys: list[str]) -> None:
     if len({*keys}) < len(keys):
-        raise ValueError("字段重名了")
+        raise ValueError("字段名重复")
 
 
 def check(parts: list[Part], data: Any, build: str = "") -> None:
@@ -73,20 +73,20 @@ def check(parts: list[Part], data: Any, build: str = "") -> None:
 
 def _group(parts: list[Part], data: Any, where: str, build: str) -> None:
     if not isinstance(data, dict):
-        raise Bad(where, "写法不对")
+        raise Bad(where, "格式错误")
     known = {p.key for p in parts}
     if data.keys() - known:
-        raise Bad(where, "多了没定过的字段")
+        raise Bad(where, "包含未定义的字段")
     for p in parts:
         here = f"{where}.{p.key}" if where else p.key
         if data.get(p.key) is not None:
             _one(p, data[p.key], here, build)
         elif p.must:
-            raise Bad(here, "没有填")
+            raise Bad(here, "为必填项")
 
 
 def _one(p: Part, value: Any, here: str, build: str) -> None:
-    def ok(fine: Any, why: str = "写法不对") -> None:
+    def ok(fine: Any, why: str = "格式错误") -> None:
         if not fine:
             raise Bad(here, why)
 
@@ -94,22 +94,22 @@ def _one(p: Part, value: Any, here: str, build: str) -> None:
     match p.kind:
         case "text":
             ok(text and value.strip() and len(value) <= p.most, f"最多 {p.most} 个字")
-            ok(value.isprintable() and not ODD.search(value), "里面有不收的内容")
+            ok(value.isprintable() and not ODD.search(value), "包含不允许的内容")
         case "choice":
-            ok(text and value in p.choices, "不在能选的里面")
+            ok(text and value in p.choices, "不是有效选项")
         case "number":
-            ok(type(value) is int and p.least <= value <= p.most, f"要在 {p.least} 到 {p.most} 之间")
+            ok(type(value) is int and p.least <= value <= p.most, f"必须在 {p.least} 到 {p.most} 之间")
         case "host":
-            ok(text and HOST.fullmatch(value), "只写协议和域名")
+            ok(text and HOST.fullmatch(value), "只能包含协议和域名")
         case "path":
             short = text and len(value) <= 200 and all(len(x) <= 40 for x in value.split("/"))
-            ok(short and PATH.fullmatch(value) and not re.search("[0-9]{5}", value), "只写路径，不带参数和长串")
+            ok(short and PATH.fullmatch(value) and not re.search("[0-9]{5}", value), "只能包含路径，不能带参数或长串字符")
         case "clock":
-            ok(text and CLOCK.fullmatch(value), "写成 08:00")
+            ok(text and CLOCK.fullmatch(value), "格式应为 08:00")
         case "build":
             ok(isinstance(value, dict) and value.keys() == {"version", "platform"} and all(isinstance(x, str) for x in value.values()))
             mine = f"{value['version']}/{value['platform']}"
-            ok(BUILD.fullmatch(mine) and (not build or mine == build), "和签名里的版本不一样")
+            ok(BUILD.fullmatch(mine) and (not build or mine == build), "与签名中的版本不一致")
         case "shape":
             ok(text and value.strip() and len(value) <= p.most, f"最多 {p.most} 个字符")
             try:

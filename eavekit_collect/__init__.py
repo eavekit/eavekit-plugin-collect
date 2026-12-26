@@ -80,7 +80,7 @@ class Collect(Plugin):
     title = "收集"
     tags = ("网站", "工具")
     protocol = "0.1"
-    version = "0.1.0"
+    version = "0.1.1"
     project = "eavekit/eavekit-plugin-collect"
     needs = ("vault", "step_up")
     uses = ("people",)
@@ -88,12 +88,12 @@ class Collect(Plugin):
     metadata = store.meta
     migrations = (Migration("keep_out_of_backups", store.keep_out_of_backups, new_site=True),)
     permissions = (
-        Permission("collect:read", "看收来的内容", "收集"),
-        Permission("collect:manage", "定收什么、开关、处理、发密钥", "收集"),
+        Permission("collect:read", "查看收集内容", "收集"),
+        Permission("collect:manage", "管理收集项、内容和密钥", "收集"),
     )
     settings = (
-        Setting("collect_url", "对外的网址", "", "例如 https://www.example.com/give，页面上照它写地址"),
-        Setting("collect_space", "一共最多占多少", 512, "到了就都停收，处理几条再接着收", unit="MB", least=1, most=10240),
+        Setting("collect_url", "公开地址", "", "例如 https://www.example.com/give，用于生成页面上的接口地址"),
+        Setting("collect_space", "总容量上限", 512, "达到上限后停止接收，处理部分内容后自动恢复", unit="MB", least=1, most=10240),
     )
     tasks = (Task("删掉到期的收集", "sweep", 60),)
     slots = {"monitor.checks": "checks"}
@@ -110,7 +110,7 @@ class Collect(Plugin):
     def tell(self, db, title):
         host = self.kit.host
         if "people" in host.capabilities:
-            host.notify(db, host.who_can(db, "collect:manage"), "collect.key", title, "不是你改的，马上去后台看看", host.page("/collect"))
+            host.notify(db, host.who_can(db, "collect:manage"), "collect.key", title, "如非本人操作，请立即检查后台", host.page("/collect"))
 
     def routers(self):
         host, it, api = self.kit.host, self.collect, APIRouter(prefix="/collect")
@@ -124,7 +124,7 @@ class Collect(Plugin):
         @api.post("/forms")
         def save(body: Form, request: Request, me=manage(), db=host.db()):
             """加一种收集，已经有的就换字段和限制。新加的先关着"""
-            host.step_up(db, request, me, "改收集的内容")
+            host.step_up(db, request, me, "编辑收集项")
             it.save(db, body.model_dump())
             host.audit(db, me, "collect.form", f"{body.app}/{body.name}", body.title)
             db.commit()
@@ -141,7 +141,7 @@ class Collect(Plugin):
         @api.post("/forms/{id}/remove")
         def remove(id: int, request: Request, me=manage(), db=host.db()):
             """删掉一种收集和收来的全部内容"""
-            host.step_up(db, request, me, "删掉一种收集")
+            host.step_up(db, request, me, "删除收集项")
             row = it.remove(db, id)
             host.audit(db, me, "collect.remove", f"{row.app}/{row.name}")
             db.commit()
@@ -176,17 +176,17 @@ class Collect(Plugin):
         @api.post("/keys")
         def give(body: App, request: Request, me=manage(), db=host.db()):
             """给一个软件发一把总密钥，全文只在这次返回"""
-            host.step_up(db, request, me, "发收集用的总密钥")
+            host.step_up(db, request, me, "创建收集总密钥")
             key = it.give_key(db, body.app)
             host.audit(db, me, "collect.key", body.app)
-            self.tell(db, f"收集给 {body.app} 发了一把总密钥")
+            self.tell(db, f"已为 {body.app} 创建收集总密钥")
             db.commit()
             return {"key": key}
 
         @api.post("/keys/{id}/remove")
         def take_back(id: int, request: Request, me=manage(), db=host.db()):
             """作废一把总密钥，用它打的包以后按没核对来源算"""
-            host.step_up(db, request, me, "作废收集用的总密钥")
+            host.step_up(db, request, me, "吊销收集总密钥")
             host.audit(db, me, "collect.key_off", it.drop_key(db, id))
             db.commit()
             return it.look(db)

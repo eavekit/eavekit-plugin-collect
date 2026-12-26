@@ -36,7 +36,7 @@ class Bad(ValueError):
 def _text(raw: str, masks: re.Pattern, keep: frozenset[str], times: bool) -> None:
     """一段文字，也就是两个标签中间的那些。"""
     if ESCAPE.search(raw):
-        raise Bad("转义只收 &nbsp; &amp; &lt; &gt;")
+        raise Bad("仅支持 &nbsp; &amp; &lt; &gt; 转义")
     text = html.unescape(raw)
     if text.strip() in keep:
         return
@@ -44,10 +44,10 @@ def _text(raw: str, masks: re.Pattern, keep: frozenset[str], times: bool) -> Non
     if times:
         left = PAIRS.sub(" ", left)
         if re.search("[0-9]{3}", left):
-            raise Bad("数字最多两位")
+            raise Bad("数字不能超过两位")
         left = HAN.sub(lambda run: " " if TIMES.fullmatch(run[0]) else run[0], re.sub("[0-9]", " ", left))
     if not SIGNS.issuperset(left):
-        raise Bad("里面有没遮住的文字，或者不收的符号")
+        raise Bad("包含未遮盖的文字或不支持的符号")
 
 
 def check(text: str, names: list[str], keep: list[str], times: bool) -> None:
@@ -58,17 +58,17 @@ def check(text: str, names: list[str], keep: list[str], times: bool) -> None:
         _between(text[at:tag.start()], masks, words, times)
         at = tag.end()
         if tag[2] not in TAGS or tag[1] and tag[3]:
-            raise Bad(f"不收 {tag[2]} 标签")
+            raise Bad(f"不支持 {tag[2]} 标签")
         for name, value in ATTR.findall(tag[3]):
             if name not in ATTRS:
-                raise Bad(f"不收 {name} 属性")
+                raise Bad(f"不支持 {name} 属性")
             if not NAME.fullmatch(value) or LONG.search(value) or name.endswith("span") and not re.fullmatch("[0-9]{1,3}", value):
-                raise Bad(f"{name} 里有不收的内容")
+                raise Bad(f"{name} 包含不允许的内容")
     _between(text[at:], masks, words, times)
 
 
 def _between(raw: str, masks: re.Pattern, keep: frozenset[str], times: bool) -> None:
     if "<" in raw or ">" in raw:
-        raise Bad("标签的写法不对")
+        raise Bad("标签格式错误")
     if raw:
         _text(raw, masks, keep, times)

@@ -151,7 +151,7 @@ def test_full_stops_by_itself(ready):
     assert ready.out.get(ready.door).json()["open"] is False
     assert ready.give(school="另一所").status_code == 503 and ready.give().status_code == 201  # 合并的照收
     with ready.site.session() as db:
-        assert "学校适配停收了" in ready.plugin.checks(db)["collect dawn-tick/school"]
+        assert "学校适配已停止接收" in ready.plugin.checks(db)["collect dawn-tick/school"]
     ready.ask(slip, "withdraw")
     ready.web.post(f"/collect/items/{ready.items()[0]['id']}/done", json={})
     assert ready.out.get(ready.door).json()["open"] is True
@@ -214,7 +214,7 @@ def test_key_that_will_not_open(ready):
     with ready.site.session() as db:
         db.execute(store.key.update().values(secret=ready.lab.kit.service("vault").seal("别的", "00")))
         db.commit()
-        assert "解不开" in ready.plugin.checks(db)["collect key 1"]
+        assert "无法解密" in ready.plugin.checks(db)["collect key 1"]
     assert ready.give(master).status_code == 201 == ready.give(school="乙").status_code
     assert [r["sure"] for r in ready.items()] == [False, False]
 

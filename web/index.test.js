@@ -15,11 +15,11 @@ test('大小和每种字段写成人看的', () => {
   const no = { key: 'n', name: '第几节', kind: 'number' }, at = { key: 'at', name: '开始', kind: 'clock' }
   assert.deepEqual(['a', 'b'].map(x => told({ kind: 'choice', said: { a: '甲' } }, x)), ['甲', 'b'])
   assert.equal(told({ kind: 'build' }, { version: '1.0', platform: 'web' }), '1.0，web')
-  assert.equal(told({ kind: 'group', fields: [no, at] }, { n: 0 }), '第几节 0，开始 没有')
+  assert.equal(told({ kind: 'group', fields: [no, at] }, { n: 0 }), '第几节 0，开始 无')
   assert.equal(told({ kind: 'rows', fields: [no, at] }, [{ n: 1, at: '08:00' }, { n: 2, at: '09:00' }]), '1 08:00；2 09:00')
   assert.deepEqual(['rows', 'group', 'build'].map(kind => told({ kind, fields: [no] }, '甲')), ['"甲"', '"甲"', '"甲"'])
   assert.deepEqual([told({ kind: 'text' }, { n: 1 }), told({ kind: 'text' }, [1]), told({ kind: 'rows', fields: [no] }, [1])], ['{"n":1}', '[1]', '[1]'])
-  assert.deepEqual([told({ kind: 'text' }, null), told({ kind: 'rows', fields: [] }, [])], ['没有', '没有'])
+  assert.deepEqual([told({ kind: 'text' }, null), told({ kind: 'rows', fields: [] }, [])], ['无', '无'])
 })
 test('接着往后取，不重；换了一种以后，先前那次晚到的不要', async () => {
   const wait = [], c = createCollect({ api: { get: (path, { after }) => new Promise(done => wait.push(rows => done({ rows: rows.map(id => ({ id })), more: true, path, after }))) } })

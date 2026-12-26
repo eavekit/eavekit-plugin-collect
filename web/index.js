@@ -11,13 +11,13 @@ export const appsOf = box => [...new Set([...box.forms, ...box.keys, ...box.stop
 const plain = x => typeof x === 'object' && x !== null && !Array.isArray(x)
 /** 一个字段的值写成给人看的一行。收的时候是别的种类，后来改过的，照原样写 */
 export const told = (part, value) => {
-  if (value === null || value === undefined) return '没有'
+  if (value === null || value === undefined) return '无'
   const fits = part.kind === 'rows' ? Array.isArray(value) && value.every(plain) : plain(value) === ['build', 'group'].includes(part.kind) && !Array.isArray(value)
   if (!fits) return JSON.stringify(value)
   if (part.kind === 'choice') return part.said?.[value] || value
   if (part.kind === 'build') return `${value.version}，${value.platform}`
   if (part.kind === 'group') return part.fields.map(p => `${p.name} ${told(p, value[p.key])}`).join('，')
-  if (part.kind === 'rows') return value.map(row => part.fields.map(p => told(p, row[p.key])).join(' ')).join('；') || '没有'
+  if (part.kind === 'rows') return value.map(row => part.fields.map(p => told(p, row[p.key])).join(' ')).join('；') || '无'
   return String(value)
 }
 
@@ -45,7 +45,7 @@ export const createCollect = ({ api }, { reactive = x => x } = {}) => {
     text: f => JSON.stringify(Object.fromEntries(['app', 'name', 'title', 'label', 'fields', 'limits'].map(k => [k, f[k]])), null, 2),
     save: text => {
       let form
-      try { form = JSON.parse(text) } catch { throw new Error('不是完整的 JSON，看看逗号和括号') }
+      try { form = JSON.parse(text) } catch { throw new Error('JSON 格式错误，请检查逗号和括号') }
       return post('/forms', form).then(() => form.app)
     },
     open: (f, open) => post(`/forms/${f.id}/switch`, { open }),
