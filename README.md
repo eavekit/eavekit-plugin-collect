@@ -35,7 +35,7 @@ kit = Kit(Site(), [Collect()])
 
 不要它：先在页面上把每一种都关掉。或者从清单里去掉，重启，对外的地址就没有了。
 
-页面用现成的：`import collect from 'eavekit-collect-web/page.js'`，把 `collect(host)` 放进 `createKit` 的 `plugins`。它还往 `downloads.app` 放了一栏，给软件管理页用：`component` 用属性 `app` 传软件名，只管这一个软件；`apps()` 是收集里有哪些软件，没取到时先是空的，取到了页面跟着变；`can()` 是假的就不要放。
+页面用现成的：`import collect from 'eavekit-collect-web/page.js'`，把 `collect(host)` 放进 `createKit` 的 `plugins`。它还往 `downloads.app` 放了一栏，给软件管理页用：`component` 用属性 `app` 传软件名，只管这一个软件；`apps()` 是收集里有哪些软件，没取到时先是空的，取到了页面跟着变；`badge(app)` 是这个软件有几条没处理；`can()` 是假的就不要放。
 
 ### 定收什么
 

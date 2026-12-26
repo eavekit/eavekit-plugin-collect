@@ -43,7 +43,7 @@ export const createCollect = ({ api }, { reactive = x => x } = {}) => {
     save: text => {
       let form
       try { form = JSON.parse(text) } catch { throw new Error('不是完整的 JSON，看看逗号和括号') }
-      return post('/forms', form)
+      return post('/forms', form).then(() => form.app)
     },
     open: (f, open) => post(`/forms/${f.id}/switch`, { open }),
     remove: f => post(`/forms/${f.id}/remove`),

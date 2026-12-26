@@ -1,5 +1,5 @@
 // 现成的收集页，在后台安装时由插件管理加载。站点也可以不用它，照 index.js 自己写
-import { h, reactive } from 'vue'
+import { h, reactive, watch } from 'vue'
 import { appsOf, collectPlugin, createCollect, size, told } from './index.js'
 import { ago, inZone, page, stamp } from './parts.js'
 
@@ -15,10 +15,11 @@ const START = `{
 }`
 const LONG = 200 // 长的单独放一块
 
-/** app 写了就只管这一个软件，放在别的页面里用。seen 每次取到数据都叫一声 */
+/** app 写了就只管这一个软件，放在别的页面里用。seen 每次数据换了都叫一声 */
 export const createPage = (host, app = '', seen = () => {}) => {
   inZone(host)
   const c = createCollect(host, { reactive }), { s } = c, can = () => host.can('collect:manage')
+  watch(() => s.box, box => seen(box))
   const go = (k, what) => k.run(async () => { await what(); k.s.note = '' })
   const back = (k, text, what) => h('div', { class: 'acts' }, [k.button(text, what)])
 
@@ -89,7 +90,7 @@ export const createPage = (host, app = '', seen = () => {}) => {
     ])])
   ])
 
-  const editor = k => h('form', { class: 'box', onSubmit: e => { e.preventDefault(); k.run(async () => { await c.save(k.s.draft); k.s.draft = ''; k.say(k.s.old ? '存好了' : '加上了，还关着') }) } }, [
+  const editor = k => h('form', { class: 'box', onSubmit: e => { e.preventDefault(); k.run(async () => { const to = await c.save(k.s.draft); k.s.draft = ''; k.say(app && to !== app ? `存到 ${to} 那一页了` : k.s.old ? '存好了' : '加上了，还关着') }) } }, [
     h('h3', k.s.old ? `改“${k.s.old}”` : '加一种收集'),
     k.field('写法见说明里的“定收什么”', { class: 'long', value: k.s.draft, required: true, spellcheck: false, onInput: e => { k.s.draft = e.target.value } }, 'textarea'),
     h('div', { class: 'acts' }, [h('button', { class: 'main', disabled: k.s.busy }, k.s.old ? '存' : '加上'), k.button('取消', () => { k.s.draft = '' })])
@@ -114,7 +115,7 @@ export const createPage = (host, app = '', seen = () => {}) => {
   }
 
   return page('collect', app ? '' : '收集', { // 放在别的页面里时，那边已经有标题了
-    state: { form: 0, note: '', draft: '', old: '', key: null, stop: '', build: '' }, load: async () => { await c.load(); seen(s.box) }, fresh: true,
+    state: { form: 0, note: '', draft: '', old: '', key: null, stop: '', build: '' }, load: () => c.load(), fresh: true,
     view: k => {
       const forms = s.box.forms.filter(f => !app || f.app === app), now = forms.find(f => f.id === k.s.form)
       if (now) return s.item ? single(k, now) : list(k, now)
@@ -129,17 +130,20 @@ export const createPage = (host, app = '', seen = () => {}) => {
   })
 }
 
-/** 给软件管理页用的一栏：component 是固定的，软件名用属性 app 传；apps() 是收集里有哪些软件；can() 是假的就不要放 */
+/** 给软件管理页用的一栏：component 是固定的，软件名用属性 app 传；apps() 是收集里有哪些软件，badge(app) 是几条没处理；can() 是假的就不要放 */
 export const createPart = host => {
-  const known = reactive({ apps: [] }), made = new Map(), can = () => host.can('collect:read')
-  const seen = box => { known.apps = appsOf(box) }
+  const known = reactive({ apps: [], fresh: {} }), made = new Map(), can = () => host.can('collect:read')
+  const seen = box => {
+    const fresh = {}
+    for (const f of box.forms) fresh[f.app] = (fresh[f.app] || 0) + f.fresh
+    Object.assign(known, { apps: appsOf(box), fresh })
+  }
   let asked = false
+  const ask = () => { if (!asked && can()) { asked = true; host.api.get('/collect').then(seen, () => { asked = false }) } }
   return {
     title: '收集', can,
-    apps: () => {
-      if (!asked && can()) { asked = true; host.api.get('/collect').then(seen, () => { asked = false }) }
-      return known.apps
-    },
+    apps: () => { ask(); return known.apps },
+    badge: app => { ask(); return known.fresh[app] || 0 },
     component: { name: 'EavekitCollectPart', props: { app: { type: String, required: true } }, setup: props => () => {
       if (!made.has(props.app)) made.set(props.app, createPage(host, props.app, seen))
       return h(made.get(props.app), { key: props.app })

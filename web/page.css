@@ -45,6 +45,7 @@
 [data-plugin="collect"] .open { display: block; width: 100%; padding: 0; text-align: left; white-space: normal; background: none; border: 0 }
 [data-plugin="collect"] .open:hover b { text-decoration: underline }
 [data-plugin="collect"] .open small { margin-top: 2px }
+[data-plugin="collect"] .acts + section { margin-top: 12px }
 [data-plugin="collect"] h2:empty { display: none }
 [data-plugin="collect"] dl { display: grid; grid-template-columns: minmax(5em, auto) minmax(0, 1fr); gap: 6px 16px; margin: 0 0 16px }
 [data-plugin="collect"] dt { color: var(--quiet) }
