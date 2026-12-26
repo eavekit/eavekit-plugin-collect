@@ -31,7 +31,7 @@ kit = Kit(Site(), [Collect()])
 4. 在“收集”页加一种，看过没错再打开。新加的先关着。
 5. 要验来源的，发一把总密钥，照下面放进打包的流程。
 
-需要协议 0.1，数据库用 SQLite 或 PostgreSQL 都行，MySQL 和 MariaDB 还没试过。不用参数，开几个进程都行。对外的地址不看来源网页，也不带跨域的头；要让网页直接交，由站点放行。
+需要协议 0.1，数据库用 SQLite、PostgreSQL、MySQL、MariaDB 都行，不用参数，开几个进程都行。对外的地址不看来源网页，也不带跨域的头；要让网页直接交，由站点放行。
 
 不要它：先在页面上把每一种都关掉。或者从清单里去掉，重启，对外的地址就没有了。
 
@@ -53,7 +53,7 @@ kit = Kit(Site(), [Collect()])
 }
 ```
 
-`label` 是列表里拿哪个字段当名字，要必填，是 `text`、`choice` 或 `host`。写了 `same` 的字段都一样，就合成一条，至少写一个。`must` 不写就是必填。
+`label` 是列表里拿哪个字段当名字，要必填、写 `same`，是 `text`、`choice` 或 `host`。写了 `same` 的字段都一样，就合成一条。`must` 不写就是必填。
 
 | `kind` | 收什么 |
 |---|---|
@@ -68,7 +68,7 @@ kit = Kit(Site(), [Collect()])
 | `group` | 一组，里面的写在 `fields` |
 | `rows` | 几行一样的，最多 `most` 行，每行有哪些写在 `fields` |
 
-`shape` 只收表格和 `div`、`span`、`p`、`br`、`hr`、`ul`、`li`，属性只收 `id`、`class`、`rowspan`、`colspan`，写法和浏览器的 `outerHTML` 一样。
+`shape` 只收表格和 `div`、`span`、`p`、`br`、`hr`、`ul`、`li`，属性只收 `id`、`class`、`rowspan`、`colspan`，写法和浏览器的 `outerHTML` 一样，转义只有 `&nbsp;`、`&amp;`、`&lt;`、`&gt;`。符号只收 [shape.py](eavekit_collect/shape.py) 里 `SIGNS` 列出来的：有些字长得像汉字或数字，却算符号，所以交的一方也要照这张单子遮。
 
 | `limits` | 默认 | 是什么 |
 |---|---|---|
@@ -77,7 +77,7 @@ kit = Kit(Site(), [Collect()])
 | `loose_each`、`loose_total` | 10、50 | 没核对来源的，单独算 |
 | `waiting` | 2000 | 没处理的到了这么多条就停收，处理几条再接着收 |
 | `samples` | 3 | 一条里最多留几份不一样的 |
-| `days` | 180 | 从交来那天起最多留几天 |
+| `days` | 180 | 从交来那天起最多留几天。几个人交了一样的内容，跟着最后那个人算 |
 
 合成一条、没有另存内容的不占份数，另外数，最多是份数的十倍。
 
@@ -116,7 +116,7 @@ kit = Kit(Site(), [Collect()])
 
 - 必须有的：`vault`，封住总密钥，算当天的标记；`step_up`，改收什么、发和作废密钥、删一种收集之前重新验证。
 - 有就用的：`people`，发了总密钥时给能管的人发通知。
-- 往 `monitor.checks` 放了：哪种收集开着却停收了，为什么。
+- 往 `monitor.checks` 放了：哪种收集开着却停收了，为什么；哪把总密钥解不开。
 - 给别的页面用的：前端的 `downloads.app`，见上面。
 
 ## 设置
@@ -186,7 +186,7 @@ pip install --find-links vendor -e '.[dev]'
 pytest && (cd web && node --test)
 ```
 
-换成 PostgreSQL 再测一遍。它会清空那个库的 `public`，只能指向空库：
+换成 PostgreSQL、MySQL 或 MariaDB 再测一遍。会清空那个库，只能指向专门测试用的空库：
 
 ```bash
 EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest

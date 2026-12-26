@@ -28,7 +28,8 @@ class Vault:
 
     def open(self, use, text):
         was, _, inside = base64.b64decode(text).decode().partition("|")
-        assert was == use
+        if was != use:
+            raise ValueError(use)
         return inside
 
 

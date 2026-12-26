@@ -198,6 +198,38 @@ def test_gone_after_180_days(ready):
     assert ready.items() == [] == ready.rows(store.receipt)
 
 
+def test_nothing_of_mine_stays(ready):
+    """合成一条的，前一个人撤回以后，列表和内容里都没有他写的。"""
+    mine = ready.give(page="<td>课程1</td>", host="https://a.example.com").json()["receipt"]
+    ready.give(page="<td>课程2</td>", host="https://a.example.com")
+    ready.ask(mine, "withdraw")
+    (row,) = ready.items()
+    held = ready.web.get(f"/collect/items/{row['id']}").json()
+    assert row["people"] == 1 and [b["data"]["page"] for b in held["bodies"]] == ["<td>课程2</td>"]
+
+
+def test_key_that_will_not_open(ready):
+    """主密钥弄错了，照样收，算没核对来源，监控里说一声。"""
+    master = ready.key()
+    with ready.site.session() as db:
+        db.execute(store.key.update().values(secret=ready.lab.kit.service("vault").seal("别的", "00")))
+        db.commit()
+        assert "解不开" in ready.plugin.checks(db)["collect key 1"]
+    assert ready.give(master).status_code == 201 == ready.give(school="乙").status_code
+    assert [r["sure"] for r in ready.items()] == [False, False]
+
+
+def test_only_utf8(ready):
+    assert ready.give(raw=json.dumps(one(), ensure_ascii=False).encode("utf-16")).status_code == 422
+
+
+def test_numbers_are_not_used_again(ready):
+    """开着旧的一页点“做好了”，不会删到后来的那条。"""
+    ready.ask(ready.give().json()["receipt"], "withdraw")
+    ready.give()
+    assert ready.items()[0]["id"] == 2
+
+
 def test_remove(ready):
     slip = ready.give().json()["receipt"]
     ready.web.post(f"/collect/items/{ready.items()[0]['id']}/remove")
@@ -221,6 +253,7 @@ def test_who_may(ready):
     {"label": "none"}, {"label": "page"}, {"fields": [{"key": "a", "name": "甲", "kind": "text", "most": 5}], "label": "a"}, {"limits": {"bytes": 65537}},
     {"fields": SCHOOL["fields"] + [SCHOOL["fields"][0]]}, {"fields": [{"key": "a", "name": "甲", "kind": "file"}]},
     {"fields": [{"key": "a", "name": "甲", "kind": "text", "same": True}], "label": "a"},
+    {"fields": [{"key": "a", "name": "甲", "kind": "text", "most": 5}, {"key": "b", "name": "乙", "kind": "text", "most": 5, "same": True}], "label": "a"},
 ])
 def test_bad_forms(world, change):
     assert world.web.post("/collect/forms", json=SCHOOL | change).status_code == 422

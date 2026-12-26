@@ -76,8 +76,8 @@ class Collect:
         label = next((p for p in parts if p.key == new["label"]), None)
         if label is None or label.kind not in ("text", "choice", "host") or not label.must:
             raise Refuse("当名字的字段要在里面，是必填的文字、选项或网址", 422)
-        if not any(p.same for p in parts):
-            raise Refuse("至少有一个字段写 same，不然每一份都另算一条", 422)
+        if not label.same:  # 不然第一个人撤回了，他写的字还当着这一条的名字
+            raise Refuse("当名字的字段要写 same", 422)
         where = (form.c.app == new["app"], form.c.name == new["name"])
         if id := db.scalar(select(form.c.id).where(*where)):
             db.execute(update(form).where(form.c.id == id).values(**new))
@@ -124,7 +124,10 @@ class Collect:
         """签名对了就返回版本和随机数，没带是两个空的，带了但不对就不收。"""
         vault, held = self.kit.service("vault"), []
         for secret in db.scalars(select(key.c.secret).where(key.c.app == row.app)):
-            master = bytes.fromhex(vault.open("collect.key", secret))
+            try:
+                master = bytes.fromhex(vault.open("collect.key", secret))
+            except ValueError:  # 主密钥换错了，或者是从别处恢复的。checks 会说
+                continue
             if told := heads.get(head_of(master, row.app)):
                 held.append((master, told))
         for master, told in held:
@@ -170,7 +173,7 @@ class Collect:
             raise Refuse("太大了", 413)
         build, nonce = self._signed(db, row, heads, raw)
         try:
-            data = json.loads(raw, object_pairs_hook=once_only, parse_constant=no_number, parse_float=no_number)
+            data = json.loads(raw.decode(), object_pairs_hook=once_only, parse_constant=no_number, parse_float=no_number)
         except (ValueError, RecursionError):
             raise Refuse("写法不对", 422) from None
         parts = self.parts(row)
@@ -300,4 +303,10 @@ class Collect:
 
     def checks(self, db: Any) -> dict[str, str]:
         rows = db.execute(select(form).where(form.c.open)).all()
-        return {f"collect {r.app}/{r.name}": f"{r.app} 的{r.title}停收了：{why}，去“收集”页处理几条" for r in rows if (why := self.full(db, r))}
+        bad = {f"collect {r.app}/{r.name}": f"{r.app} 的{r.title}停收了：{why}，去“收集”页处理几条" for r in rows if (why := self.full(db, r))}
+        for k in db.execute(select(key)):
+            try:
+                self.kit.service("vault").open("collect.key", k.secret)
+            except ValueError:
+                bad[f"collect key {k.id}"] = f"{k.app} 的一把总密钥解不开，用它签的都算没核对来源，去“收集”页作废它，再发一把"
+        return bad

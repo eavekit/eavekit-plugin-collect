@@ -34,7 +34,7 @@ item = Table(
     Column("done", Boolean, nullable=False), Column("note", String(80), nullable=False),  # 做在哪一版里
     Column("at", BigInteger, nullable=False),
     UniqueConstraint("form", "same"),
-    comment=ASIDE,
+    comment=ASIDE, sqlite_autoincrement=True,  # 删掉的编号不再给下一条用，免得开着旧页面删错
 )
 # 一条里留着的内容，最多几份不一样的
 body = Table(

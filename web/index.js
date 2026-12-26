@@ -8,9 +8,12 @@ export const size = n => n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1
 /** 有哪些软件：定过收集的，和只发过密钥、停过版本的 */
 export const appsOf = box => [...new Set([...box.forms, ...box.keys, ...box.stops].map(x => x.app))]
 
-/** 一个字段的值写成给人看的一行 */
+const plain = x => typeof x === 'object' && x !== null && !Array.isArray(x)
+/** 一个字段的值写成给人看的一行。收的时候是别的种类，后来改过的，照原样写 */
 export const told = (part, value) => {
   if (value === null || value === undefined) return '没有'
+  const fits = part.kind === 'rows' ? Array.isArray(value) && value.every(plain) : plain(value) === ['build', 'group'].includes(part.kind) && !Array.isArray(value)
+  if (!fits) return JSON.stringify(value)
   if (part.kind === 'choice') return part.said?.[value] || value
   if (part.kind === 'build') return `${value.version}，${value.platform}`
   if (part.kind === 'group') return part.fields.map(p => `${p.name} ${told(p, value[p.key])}`).join('，')

@@ -4,7 +4,6 @@
 
 import html
 import re
-import unicodedata
 
 TAGS = frozenset("table thead tbody tfoot tr th td caption colgroup col div span p br hr ul li".split())
 ATTRS = frozenset(("id", "class", "rowspan", "colspan"))
@@ -21,19 +20,23 @@ DAY = "(?:星期[一二三四五六日天]|周[一二三四五六日天])?(?:上
 TIMES = re.compile(rf"{DAY}(?:第|第?{NUM}[大小]?节|[大小]?节|[单双]?周)?|{NUM}|[单双]|星期|节次|时间")
 PAIRS = re.compile(r"(?<![0-9])(?:0[1-9]|1[0-9]){2,4}(?=[\])]?节)")  # “0102节”，是第 1、2 节
 
+ESCAPE = re.compile("&(?!(?:nbsp|amp|lt|gt);)")  # 浏览器只会写出这四种，别的能把编号藏进来
+# 遮完只许剩这些。一个个列出来，不按“是不是符号”认：部首字“⽅”、圈起来的字母也算符号，看着却是字
+SIGNS = frozenset(
+    " \t\n\r\u00a0\u3000!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
+    "！＂＃＄％＆＇（）＊＋，－．／：；＜＝＞？＠［＼］＾＿｀｛｜｝～￥"
+    "、。〈〉《》「」『』【】〔〕〖〗〜·・•…‘’“”‐‑‒–—―−×∶※→←↑↓√●○◎◆◇■□▲△▼▽★☆"
+)
+
 
 class Bad(ValueError):
     pass
 
 
-def _said(char: str) -> bool:
-    """是字母、汉字、数字，或者看不见的怪字符。标点、空格、换行不算。"""
-    kind = unicodedata.category(char)
-    return kind[0] in "LNM" or kind[0] == "C" and char not in "\t\n\r"
-
-
 def _text(raw: str, masks: re.Pattern, keep: frozenset[str], times: bool) -> None:
     """一段文字，也就是两个标签中间的那些。"""
+    if ESCAPE.search(raw):
+        raise Bad("转义只收 &nbsp; &amp; &lt; &gt;")
     text = html.unescape(raw)
     if text.strip() in keep:
         return
@@ -43,8 +46,8 @@ def _text(raw: str, masks: re.Pattern, keep: frozenset[str], times: bool) -> Non
         if re.search("[0-9]{3}", left):
             raise Bad("数字最多两位")
         left = HAN.sub(lambda run: " " if TIMES.fullmatch(run[0]) else run[0], re.sub("[0-9]", " ", left))
-    if any(_said(c) for c in left):
-        raise Bad("里面有没遮住的文字")
+    if not SIGNS.issuperset(left):
+        raise Bad("里面有没遮住的文字，或者不收的符号")
 
 
 def check(text: str, names: list[str], keep: list[str], times: bool) -> None:
@@ -67,5 +70,5 @@ def check(text: str, names: list[str], keep: list[str], times: bool) -> None:
 def _between(raw: str, masks: re.Pattern, keep: frozenset[str], times: bool) -> None:
     if "<" in raw or ">" in raw:
         raise Bad("标签的写法不对")
-    if raw and not raw.isspace():
+    if raw:
         _text(raw, masks, keep, times)
