@@ -5,6 +5,9 @@ export const collectPlugin = ({ blocks = [], slots = {} } = {}) => definePlugin(
 
 export const size = n => n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1).replace('.0', '')} MB`
 
+/** 有哪些软件：定过收集的，和只发过密钥、停过版本的 */
+export const appsOf = box => [...new Set([...box.forms, ...box.keys, ...box.stops].map(x => x.app))]
+
 /** 一个字段的值写成给人看的一行 */
 export const told = (part, value) => {
   if (value === null || value === undefined) return '没有'

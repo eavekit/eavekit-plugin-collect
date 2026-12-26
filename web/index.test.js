@@ -3,9 +3,9 @@ import { register } from 'node:module'
 import { test } from 'node:test'
 
 // 检查时不装 eavekit-web，给最小的替身。认不认得由框架那边拿真的再查一遍
-const stub = 'data:text/javascript,' + encodeURIComponent('export const definePlugin = x => x')
-register('data:text/javascript,' + encodeURIComponent(`export const resolve = (name, at, next) => name === 'eavekit-web' ? { url: ${JSON.stringify(stub)}, shortCircuit: true } : next(name, at)`))
-const { collectPlugin, createCollect, size, told } = await import('./index.js')
+const stub = 'data:text/javascript,' + encodeURIComponent('export const definePlugin = x => x; export const reactive = x => x; export const h = (tag, more, inside) => ({ tag, more, inside }); export const [watch, onMounted, onUnmounted] = []')
+register('data:text/javascript,' + encodeURIComponent(`export const resolve = (name, at, next) => ['eavekit-web', 'vue'].includes(name) ? { url: ${JSON.stringify(stub)}, shortCircuit: true } : next(name, at)`))
+const { collectPlugin, createCollect, size, told } = await import('./index.js'), { default: collect } = await import('./page.js')
 
 test('报名字和版本', () => {
   assert.deepEqual(collectPlugin(), { name: 'collect', protocol: '0.1', blocks: [], slots: {} })
@@ -34,4 +34,19 @@ test('写错的 JSON 先说清楚，改的时候只带能改的几样', () => {
   const c = createCollect({ api: {} })
   assert.throws(() => c.save('{"app": '), /JSON/)
   assert.deepEqual(Object.keys(JSON.parse(c.text({ id: 1, app: 'a', name: 'b', title: '丙', label: 'k', fields: [], limits: {}, open: true, fresh: 3 }))), ['app', 'name', 'title', 'label', 'fields', 'limits'])
+})
+test('放在软件页里的一栏：组件不变，同一个软件重画不会换掉；没权限不去取', async () => {
+  let may = false, asked = 0
+  const box = { forms: [{ app: 'a' }, { app: 'b' }, { app: 'a' }], keys: [{ app: 'c' }], stops: [] }
+  const { slots } = collect({ can: () => may, api: { get: async () => { asked++; return box } } }), part = slots['downloads.app']
+  assert.deepEqual([part.can(), part.apps(), asked], [false, [], 0])
+  may = true
+  part.apps(); part.apps(); await null; await null
+  assert.deepEqual([part.can(), part.apps(), asked], [true, ['a', 'b', 'c'], 1])
+  const props = { app: 'a' }, draw = part.component.setup(props), first = draw().tag
+  assert.equal(draw().tag, first)
+  props.app = 'b'
+  assert.notEqual(draw().tag, first)
+  props.app = 'a'
+  assert.equal(draw().tag, first)
 })

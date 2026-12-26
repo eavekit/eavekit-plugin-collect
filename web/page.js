@@ -1,6 +1,6 @@
 // 现成的收集页，在后台安装时由插件管理加载。站点也可以不用它，照 index.js 自己写
 import { h, reactive } from 'vue'
-import { collectPlugin, createCollect, size, told } from './index.js'
+import { appsOf, collectPlugin, createCollect, size, told } from './index.js'
 import { ago, inZone, page, stamp } from './parts.js'
 
 const START = `{
@@ -15,8 +15,8 @@ const START = `{
 }`
 const LONG = 200 // 长的单独放一块
 
-/** app 写了就只管这一个软件，放在别的页面里用 */
-export const createPage = (host, app = '') => {
+/** app 写了就只管这一个软件，放在别的页面里用。seen 每次取到数据都叫一声 */
+export const createPage = (host, app = '', seen = () => {}) => {
   inZone(host)
   const c = createCollect(host, { reactive }), { s } = c, can = () => host.can('collect:manage')
   const go = (k, what) => k.run(async () => { await what(); k.s.note = '' })
@@ -113,12 +113,12 @@ export const createPage = (host, app = '') => {
     ])
   }
 
-  return page('collect', '收集', {
-    state: { form: 0, note: '', draft: '', old: '', key: null, stop: '', build: '' }, load: () => c.load(), fresh: true,
+  return page('collect', app ? '' : '收集', { // 放在别的页面里时，那边已经有标题了
+    state: { form: 0, note: '', draft: '', old: '', key: null, stop: '', build: '' }, load: async () => { await c.load(); seen(s.box) }, fresh: true,
     view: k => {
       const forms = s.box.forms.filter(f => !app || f.app === app), now = forms.find(f => f.id === k.s.form)
       if (now) return s.item ? single(k, now) : list(k, now)
-      const apps = [...new Set([...forms, ...s.box.keys, ...s.box.stops].map(f => f.app))].filter(x => !app || x === app)
+      const apps = appsOf(s.box).filter(x => !app || x === app)
       return [
         !app && h('p', `占了 ${size(s.box.used)}，最多 ${size(s.box.space)}`),
         can() && !k.s.draft && h('div', { class: 'acts' }, [k.button('加一种收集', () => { Object.assign(k.s, { draft: START.replace('my-app', app || 'my-app'), old: '' }) })]),
@@ -129,7 +129,25 @@ export const createPage = (host, app = '') => {
   })
 }
 
+/** 给软件管理页用的一栏：component 是固定的，软件名用属性 app 传；apps() 是收集里有哪些软件；can() 是假的就不要放 */
+export const createPart = host => {
+  const known = reactive({ apps: [] }), made = new Map(), can = () => host.can('collect:read')
+  const seen = box => { known.apps = appsOf(box) }
+  let asked = false
+  return {
+    title: '收集', can,
+    apps: () => {
+      if (!asked && can()) { asked = true; host.api.get('/collect').then(seen, () => { asked = false }) }
+      return known.apps
+    },
+    component: { name: 'EavekitCollectPart', props: { app: { type: String, required: true } }, setup: props => () => {
+      if (!made.has(props.app)) made.set(props.app, createPage(host, props.app, seen))
+      return h(made.get(props.app), { key: props.app })
+    } }
+  }
+}
+
 export default host => collectPlugin({
   blocks: [{ id: 'all', path: '/collect', title: '收集', component: createPage(host), fits: ['page'], perm: 'collect:read' }],
-  slots: { 'downloads.app': { title: '收集', component: app => createPage(host, app) } }
+  slots: { 'downloads.app': createPart(host) }
 })
