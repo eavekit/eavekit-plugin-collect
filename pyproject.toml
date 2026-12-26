@@ -1,7 +1,7 @@
 [project]
 name = "eavekit-collect"
 version = "0.1.1+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
-description = "软件的用户自愿交内容，由站长定收什么：查字段、验来源、能撤回、到期删"
+description = "接收软件用户自愿提交的内容，支持字段校验、来源验证、撤回和到期删除"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = ["eavekit>=0.1.25,<0.2"]
