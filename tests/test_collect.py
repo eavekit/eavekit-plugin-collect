@@ -245,3 +245,29 @@ def test_kept_out_of_backups(world):
         with engine.connect() as c:
             off = {r[0] for r in c.exec_driver_sql("SELECT relname FROM pg_class WHERE relkind = 'r' AND relpersistence = 'u'")}
         assert off == marked
+
+
+def big(page: int, total: int) -> bytes:
+    """编一份正好这么大的：page 是几个字符，total 是整份几个字节。"""
+    row, n = "", 0
+    while len(row) < page - 300:
+        n = n % 999 + 1
+        row += f'<tr><td class="c">课程{n}<br>教师{n}<br>1-16周(单)[01-02节]</td></tr>'
+    text = f"<table>{row}</table>"
+    text += " " * (page - len(text))
+    raw = json.dumps(one(page=text), ensure_ascii=False, separators=(",", ":")).encode()
+    assert len(text) == page and len(raw) <= total
+    return raw[:-1] + b" " * (total - len(raw)) + b"}"
+
+
+def test_right_at_the_limit(ready):
+    master, most = ready.key(), 48 << 10
+    han = json.dumps(one(page="课程1 " * 9000), ensure_ascii=False).encode()  # 字符没超，字节超了
+    assert ready.give(raw=han, head=ready.head(master, han)).status_code == 413
+    codes = []
+    for page, total in ((30000, 65536), (30000, 65537)):
+        raw = big(page, total)
+        codes.append(ready.give(raw=raw, head=ready.head(master, raw)).status_code)
+    assert codes == [201, 413]
+    fits = [ready.give(master, page="<p>1</p>" * (most // 8) + tail) for tail in ("", "1")]
+    assert [r.status_code for r in fits] == [201, 422] and fits[1].json()["field"] == "page"
