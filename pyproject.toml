@@ -1,6 +1,6 @@
 [project]
 name = "eavekit-collect"
-version = "0.1.1+eave"  # 发版改这里、插件类里的 version、web/package.json、CHANGELOG.md 和 README.md 的升级记录，测试会核对
+version = "0.1.2+eave"  # 发版改这里、插件类里的 version、web/package.json、CHANGELOG.md 和 README.md 的升级记录，测试会核对
 description = "接收软件用户自愿提交的内容，支持字段校验、来源验证、撤回和到期删除"
 readme = "README.md"
 requires-python = ">=3.12"

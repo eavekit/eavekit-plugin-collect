@@ -3,7 +3,7 @@ import { definePlugin } from 'eavekit-web'
 
 export const collectPlugin = ({ blocks = [], slots = {} } = {}) => definePlugin({ name: 'collect', protocol: '0.1', blocks, slots })
 
-export const size = n => n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1).replace('.0', '')} MB`
+export const size = n => n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n < 1 << 30 ? n / (1 << 20) : n / (1 << 30)).toFixed(1).replace('.0', '')} ${n < 1 << 30 ? 'MB' : 'GB'}`
 
 /** 有哪些软件：定过收集的，和只发过密钥、停过版本的 */
 export const appsOf = box => [...new Set([...box.forms, ...box.keys, ...box.stops].map(x => x.app))]

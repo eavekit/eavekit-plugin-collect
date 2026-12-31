@@ -63,7 +63,7 @@ export const createPage = (host, app = '', seen = () => {}) => {
     back(k, '返回收集列表', () => { k.s.form = 0 }),
     h('h3', f.title),
     s.rows.length ? h('ul', s.rows.map(r => h('li', { key: r.id }, [h('div', { class: 'what' }, [k.button([
-      h('b', r.label), h('small', [r.done ? `已完成${r.note ? `，${r.note}` : ''}` : '未处理', `${r.people} 人`, ago(r.at), !r.sure && '来源未验证'].filter(Boolean).join('，'))
+      h('b', r.label), h('small', [r.done ? `已完成${r.note ? `，${r.note}` : ''}` : '待处理', `${r.people} 人`, ago(r.at), !r.sure && '来源未验证'].filter(Boolean).join('，'))
     ], () => go(k, () => c.look(r.id)), { class: 'open' })])]))) : k.none('暂无内容'),
     s.more && h('div', { class: 'acts' }, [k.act('加载更多', () => c.list(f.id, true))])
   ]
@@ -75,13 +75,13 @@ export const createPage = (host, app = '', seen = () => {}) => {
       ['每日上限', `每个网络 ${x.each} 份，合计 ${x.total} 份。来源未验证的单独计算：${x.loose_each} 份和 ${x.loose_total} 份`],
       ['单份大小', `最大 ${size(x.bytes)}；相同内容合并为一条，不同内容最多保留 ${x.samples} 份`],
       ['保留时间', `完成后立即删除，最长 ${x.days} 天`],
-      ['积压上限', `${x.waiting} 条未处理`],
+      ['积压上限', `${x.waiting} 条待处理`],
       ['地址', c.link(f) || '未填写“公开地址”']
     ].flatMap(([a, b]) => [h('dt', a), h('dd', b)]))
   }
 
   const row = (k, f) => h('li', { key: f.id }, [
-    h('div', { class: 'what' }, [k.button([h('b', f.title), h('small', [f.fresh ? `${f.fresh} 条未处理` : '无待处理内容', f.done > 0 && `${f.done} 条已完成`, !f.open && '已停用'].filter(Boolean).join('，'))],
+    h('div', { class: 'what' }, [k.button([h('b', f.title), h('small', [f.fresh ? `${f.fresh} 条待处理` : '暂无待处理内容', f.done > 0 && `${f.done} 条已完成`, !f.open && '已停用'].filter(Boolean).join('，'))],
       () => k.run(async () => { await c.list(f.id); k.s.form = f.id }), { class: 'open' }), f.open && f.full && h('small', { class: 'bad' }, `已停止接收：${f.full}`)]),
     can() && h('div', { class: 'acts' }, [f.open ? k.sure(`off${f.id}`, '停用', '停用后不再接收新内容，已收集的内容保留', '停用', () => c.open(f, false)) : k.main('启用', () => c.open(f, true))]),
     h('details', [h('summary', '字段与限制'), limits(f), can() && h('div', { class: 'acts' }, [
@@ -93,18 +93,18 @@ export const createPage = (host, app = '', seen = () => {}) => {
   const editor = k => h('form', { class: 'box', onSubmit: e => { e.preventDefault(); k.run(async () => { const to = await c.save(k.s.draft); k.s.draft = ''; k.say(app && to !== app ? `已保存到 ${to} 页面` : k.s.old ? '已保存' : '已添加，尚未启用') }) } }, [
     h('h3', k.s.old ? `编辑“${k.s.old}”` : '添加收集项'),
     k.field('格式见说明中的“收集项定义”', { class: 'long', value: k.s.draft, required: true, spellcheck: false, onInput: e => { k.s.draft = e.target.value } }, 'textarea'),
-    h('div', { class: 'acts' }, [h('button', { class: 'main', disabled: k.s.busy }, k.s.old ? '保存' : '添加'), k.button('取消', () => { k.s.draft = '' })])
+    h('div', { class: 'acts' }, [h('button', { class: 'main', disabled: k.s.busy }, k.s.old ? '保存' : '保存'), k.button('取消', () => { k.s.draft = '' })])
   ])
 
   const keys = (k, name) => {
     const mine = s.box.keys.filter(x => x.app === name), off = s.box.stops.filter(x => x.app === name)
-    return h('details', [h('summary', `来源验证：${mine.length ? `${mine.length} 个总密钥` : '未创建总密钥'}`),
+    return h('details', [h('summary', `来源验证：${mine.length ? `${mine.length} 个总密钥` : '暂无总密钥'}`),
       h('p', h('small', '打包时使用总密钥为每个版本生成独立密钥。没有密钥也能接收，但每日上限较低，并标记为“来源未验证”')),
       k.s.key?.app === name && h('div', { class: 'box' }, [h('p', '仅显示一次，请保存到项目仓库的 Secrets'), h('code', k.s.key.text), h('div', { class: 'acts' }, [
         navigator.clipboard && k.act('复制', async () => { await navigator.clipboard.writeText(k.s.key.text); k.say('已复制') }), k.button('关闭', () => { k.s.key = null })])]),
       h('ul', [
-        ...mine.map(x => k.row(`k${x.id}`, `创建于 ${stamp(x.at)}`, '', [k.sure(`key${x.id}`, '吊销', '吊销后，用它打包的版本将视为来源未验证', '吊销', async () => { await c.takeBack(x.id); k.say('密钥已吊销') })])),
-        ...off.map(x => k.row(x.build, x.build, '此版本已停用，不接收提交', [k.act('恢复', () => c.stop(name, x.build, false), { 'aria-label': `恢复 ${x.build}` })]))]),
+        ...mine.map(x => k.row(`k${x.id}`, `创建于 ${stamp(x.at)}`, '', [k.sure(`key${x.id}`, '吊销', '吊销后，用它打包的版本将视为来源未验证', '吊销', async () => { await c.takeBack(x.id); k.say('已吊销密钥') })])),
+        ...off.map(x => k.row(x.build, x.build, '此版本已停用，不接收提交', [k.act('启用', () => c.stop(name, x.build, false), { 'aria-label': `启用 ${x.build}` })]))]),
       h('div', { class: 'acts' }, [
         mine.length < 2 && k.act(mine.length ? '创建备用总密钥' : '创建总密钥', async () => { const text = await c.give(name); k.s.key = { app: name, text }; await c.load() }),
         k.s.stop !== name && k.button('停用版本', () => { Object.assign(k.s, { stop: name, build: '' }) })]),
@@ -122,7 +122,7 @@ export const createPage = (host, app = '', seen = () => {}) => {
       const apps = appsOf(s.box).filter(x => !app || x === app)
       return [
         !app && h('p', `已用 ${size(s.box.used)}，上限 ${size(s.box.space)}`),
-        can() && !k.s.draft && h('div', { class: 'acts' }, [k.button('添加收集项', () => { Object.assign(k.s, { draft: START.replace('my-app', app || 'my-app'), old: '' }) })]),
+        can() && !k.s.draft && h('div', { class: 'acts' }, [k.button('添加收集项', () => { Object.assign(k.s, { draft: START.replace('my-app', app || 'my-app'), old: '' }) }, { class: 'main' })]),
         k.s.draft && editor(k),
         apps.length ? apps.map(name => h('section', { key: name }, [!app && h('h3', name), h('ul', forms.filter(f => f.app === name).map(f => row(k, f))), can() && keys(k, name)])) : !k.s.draft && k.none('暂无收集项')
       ]

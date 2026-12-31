@@ -67,7 +67,7 @@ class Collect:
     def form(self, db: Any, id: int, lock: bool = False) -> Any:
         ask = select(form).where(form.c.id == id)
         if (row := db.execute(ask.with_for_update() if lock else ask).first()) is None:
-            raise Refuse("没有这个收集项", 404)
+            raise Refuse("收集项不存在", 404)
         return row
 
     def save(self, db: Any, new: dict) -> int:
@@ -145,7 +145,7 @@ class Collect:
 
     def find(self, db: Any, app: str, name: str) -> Any:
         if (row := db.execute(select(form).where(form.c.app == app, form.c.name == name)).first()) is None:
-            raise Refuse("没有这个收集项", 404)
+            raise Refuse("收集项不存在", 404)
         return row
 
     def used(self, db: Any) -> int:

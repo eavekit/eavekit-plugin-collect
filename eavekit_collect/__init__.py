@@ -80,7 +80,7 @@ class Collect(Plugin):
     title = "收集"
     tags = ("网站", "工具")
     protocol = "0.1"
-    version = "0.1.1"
+    version = "0.1.2"
     project = "eavekit/eavekit-plugin-collect"
     needs = ("vault", "step_up")
     uses = ("people",)
@@ -95,7 +95,7 @@ class Collect(Plugin):
         Setting("collect_url", "公开地址", "", "例如 https://www.example.com/give，用于生成页面上的接口地址"),
         Setting("collect_space", "总容量上限", 512, "达到上限后停止接收，处理部分内容后自动恢复", unit="MB", least=1, most=10240),
     )
-    tasks = (Task("删掉到期的收集", "sweep", 60),)
+    tasks = (Task("删除到期的收集内容", "sweep", 60),)
     slots = {"monitor.checks": "checks"}
 
     def setup(self, kit):
