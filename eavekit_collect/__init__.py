@@ -86,7 +86,7 @@ class Collect(Plugin):
     uses = ("people",)
     sealed = (("collect_key", "secret", "collect.key"),)
     metadata = store.meta
-    migrations = (Migration("keep_out_of_backups", store.keep_out_of_backups, new_site=True),)
+    migrations = (Migration("keep_out_of_backups", store.keep_out_of_backups, new_site=True), Migration("survive_a_crash", store.survive_a_crash))
     permissions = (
         Permission("collect:read", "查看收集内容", "收集"),
         Permission("collect:manage", "管理收集项、内容和密钥", "收集"),

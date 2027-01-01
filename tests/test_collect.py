@@ -1,7 +1,12 @@
 import json
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from conftest import PAGE, SCHOOL, one
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import DBAPIError
 
 from eavekit_collect import service, store
 
@@ -277,7 +282,95 @@ def test_kept_out_of_backups(world):
     if engine.dialect.name == "postgresql":
         with engine.connect() as c:
             off = {r[0] for r in c.exec_driver_sql("SELECT relname FROM pg_class WHERE relkind = 'r' AND relpersistence = 'u'")}
-        assert off == marked
+        assert off == {"collect_seen", "collect_once"}  # 这种表在异常终止后会清空，收来的内容不能放在里面
+
+
+KEPT = (store.item, store.body, store.receipt)
+
+
+def back_to_the_old_tables(world):
+    """变回 0.1.1 的样子：内容的表也不记日志，也没做过后来的步骤。"""
+    with world.site.engine().begin() as c:
+        for table in KEPT:
+            c.exec_driver_sql(f"ALTER TABLE {table.name} SET UNLOGGED")
+        c.exec_driver_sql("DELETE FROM plugin_migrations WHERE key = 'collect:survive_a_crash'")
+
+
+def test_upgrade_keeps_what_was_received(ready):
+    if ready.site.engine().dialect.name != "postgresql":
+        pytest.skip("只有 PostgreSQL 要转换")
+    back_to_the_old_tables(ready)
+    slip = ready.give().json()["receipt"]
+    before = [ready.rows(t) for t in KEPT]
+    ready.lab.kit.prepare()
+    with ready.site.engine().connect() as c:
+        off = set(c.exec_driver_sql("SELECT relname FROM pg_class WHERE relkind IN ('r', 'S') AND relpersistence = 'u' AND relname LIKE 'collect%%'").scalars())
+    assert off == {"collect_seen", "collect_once"}
+    assert [ready.rows(t) for t in KEPT] == before and ready.ask(slip).json() == {"state": "new"}
+
+
+@pytest.mark.parametrize("path", [("collect_receipt", "collect_item"), ("collect_item", "collect_receipt"), ("collect_item", "collect_form")])
+def test_upgrade_while_in_use(ready, path):
+    """转换时有人正在查回执、看列表或标为完成：他们照常做完，转换等他们走了再做，不会互相卡住。"""
+    if ready.site.engine().dialect.name != "postgresql":
+        pytest.skip("只有 PostgreSQL 要转换")
+    back_to_the_old_tables(ready)
+    slip = ready.give().json()["receipt"]
+    other = create_engine(ready.site.engine().url)
+    with ThreadPoolExecutor(1) as pool, other.connect() as visitor, other.connect() as watch:
+        visitor.exec_driver_sql(f"SELECT * FROM {path[0]}")
+        job = pool.submit(ready.lab.kit.prepare)
+        for _ in range(200):
+            if watch.scalar(text("SELECT count(*) FROM pg_locks WHERE NOT granted AND relation IS NOT NULL")):
+                break
+            time.sleep(0.01)
+        else:
+            pytest.fail("转换没有在等，没测到要测的")
+        visitor.exec_driver_sql(f"SELECT * FROM {path[1]} FOR UPDATE")
+        visitor.rollback()
+        job.result(30)
+    other.dispose()
+    with ready.site.engine().connect() as c:
+        assert c.scalar(text("SELECT relpersistence FROM pg_class WHERE relname = 'collect_receipt'")) == "p"
+    assert ready.ask(slip).json() == {"state": "new"} and ready.give(school="乙校").status_code == 201
+
+
+@pytest.mark.parametrize("upgraded", [False, True])
+def test_received_survives_a_crash(ready, upgraded):
+    """回了“提交成功”的，数据库被强制终止后还在，也还能接着收。"""
+    engine = ready.site.engine()
+    if engine.dialect.name != "postgresql" or not os.environ.get("CI"):
+        pytest.skip("会让整个 PostgreSQL 异常重启一次，只在自动检查里做")
+    slips = []
+    if upgraded:
+        back_to_the_old_tables(ready)
+        slips.append(ready.give(school="甲校").json()["receipt"])
+        ready.lab.kit.prepare()
+    slips += [ready.give(school=name).json()["receipt"] for name in ("乙校", "丙校")]
+    before = [ready.rows(t) for t in KEPT]
+    with pytest.raises(DBAPIError), engine.connect() as c:
+        c.exec_driver_sql("COPY (SELECT 1) TO PROGRAM 'kill -9 $PPID'")
+    engine.dispose()
+    for _ in range(100):
+        try:
+            after = [ready.rows(t) for t in KEPT]
+            break
+        except DBAPIError:  # 正在恢复
+            time.sleep(0.2)
+    assert after == before and [ready.ask(s).json()["state"] for s in slips] == ["new"] * len(slips)
+    assert ready.give(school="丁校").status_code == 201
+
+
+@pytest.mark.parametrize(("have", "told"), [("0.2.11+eave", True), ("0.2.12+eave", False), ("0.3.0", False), (None, False)])
+def test_old_backup_plugin_is_reported(ready, monkeypatch, have, told):
+    def version(name):
+        if have is None:
+            raise service.PackageNotFoundError(name)
+        return have
+
+    monkeypatch.setattr(service, "version", version)
+    with ready.site.session() as db:
+        assert ("collect backup" in ready.plugin.checks(db)) is (told and db.get_bind().dialect.name == "postgresql")
 
 
 def big(page: int, total: int) -> bytes:

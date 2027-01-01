@@ -195,7 +195,9 @@ import collect from 'eavekit-collect-web/page.js'
 | `collect_seen` | 单个网络当天提交的份数，地址只保存带密钥的摘要，第二天删除 | 无法从摘要识别个人 |
 | `collect_once` | 使用过的随机数，半小时后删除 | 没有 |
 
-后五张表不进入备份：在 PostgreSQL 中为不记录日志的表，在 MySQL 和 MariaDB 中表的说明为“不进备份”，由备份插件跳过。因此数据库异常重启时，PostgreSQL 会清空这些表，未处理的内容需要重新提交。SQLite 备份整个文件，无法跳过。
+后五张表不进入备份：表的说明为“不进备份”，由备份插件跳过。使用 PostgreSQL 时，需要备份插件 0.2.12 或更高版本；版本过低时，告警中会提示更新。使用其他方式备份 PostgreSQL 时，用 `pg_dump --exclude-table-data='collect_(item|body|receipt|seen|once)'` 跳过。复制整个数据目录、归档日志（WAL）和从库无法跳过。SQLite 备份整个文件，也无法跳过。
+
+提交成功的内容在数据库异常终止（例如断电）后仍然保留。`collect_seen` 和 `collect_once` 只保存很短时间，在 PostgreSQL 中为不记录日志的表，异常终止后会清空：当天的份数重新计算，不影响已收到的内容。
 
 ## 停用和移除
 

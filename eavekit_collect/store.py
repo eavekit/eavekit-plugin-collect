@@ -1,4 +1,7 @@
+import time
+
 from sqlalchemy import JSON, BigInteger, Boolean, Column, Integer, MetaData, String, Table, Text, UniqueConstraint, delete, text
+from sqlalchemy.exc import OperationalError
 
 meta = MetaData()
 # 一种收集：哪个软件的，收哪些字段，一份多大，留几天，一天几份
@@ -64,8 +67,39 @@ once = Table("collect_once", meta,
 
 
 def keep_out_of_backups(db) -> None:
-    """备份带上了，撤回和到期就不算数。PostgreSQL 要另外改，别的看表的说明。"""
+    """备份带上了，撤回和到期就不算数，所以备份看表的说明跳过这五张。
+
+    这两张本来就只留一会儿，在 PostgreSQL 上另外改成不记日志的，数据库异常终止后是空的也不要紧。
+    收来的内容不能这样改：已经告诉人家收到了，就要一直在。"""
     if db.get_bind().dialect.name == "postgresql":
-        for table in (item, body, receipt, seen, once):
+        for table in (seen, once):
             db.execute(delete(table))
             db.execute(text(f"ALTER TABLE {table.name} SET UNLOGGED"))
+
+
+def _alone(db, *tables) -> None:
+    """占住这几张表，别人读也要等。这一步可能在旧版还开着时做，有人正在查回执、看列表。
+
+    各处碰表的先后不一样，定哪种顺序都可能互相等着。所以最多等半秒，没等到就全部放开再来：
+    数据库过一秒才判定互相卡住，每次都是这边先让，来访的人不会出错。一分钟还没占到就报错，什么都没改，重新启动再做。"""
+    for left in reversed(range(120)):
+        try:
+            with db.begin_nested():
+                db.execute(text("SET LOCAL lock_timeout = '500ms'"))
+                db.execute(text(f"LOCK TABLE {', '.join(t.name for t in tables)} IN ACCESS EXCLUSIVE MODE"))
+            return
+        except OperationalError as e:
+            if getattr(e.orig, "sqlstate", "") != "55P03" or not left:  # 55P03 是没等到锁
+                raise
+            time.sleep(0.05)
+
+
+def survive_a_crash(db) -> None:
+    """0.1.1 以前把内容也放在不记日志的表里，PostgreSQL 异常终止后会清空。改回来，已有的内容都留着。"""
+    if db.get_bind().dialect.name == "postgresql":
+        _alone(db, item, body, receipt)
+        for table in (item, body, receipt):
+            db.execute(text(f"ALTER TABLE {table.name} SET LOGGED"))
+        for table in (item, body):  # 编号也要照原样重写一遍。只改表的话，异常终止后编号会倒回去，再收就撞上已有的
+            at = db.scalar(text("SELECT pg_get_serial_sequence(:name, 'id')"), {"name": table.name})
+            db.execute(text(f"SELECT setval('{at}', last_value, is_called) FROM {at}"))

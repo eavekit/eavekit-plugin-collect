@@ -6,6 +6,7 @@ import json
 import re
 import secrets
 from collections.abc import Mapping
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
 from eavekit import Refuse
@@ -20,6 +21,16 @@ AGAIN = 10  # 合并的不占份数，但一天最多是份数的几倍，免得
 SIGNED = re.compile(rf"({fields.BUILD.pattern});([0-9]{{1,12}});([0-9a-f]{{32}});([0-9a-f]{{64}})")  # 版本/平台;时间;随机数;签名
 WRONG = "签名无效或已过期"
 KEYS = 2
+SKIPS = (0, 2, 12)  # 备份插件从这一版起，在 PostgreSQL 上也看表的说明跳过
+
+
+def old_backup() -> str:
+    """装着的备份插件太旧就返回它的版本，没装或者够新是空的。"""
+    try:
+        have = version("eavekit-backup").split("+")[0]
+    except PackageNotFoundError:
+        return ""
+    return have if tuple(int(n) for n in re.findall(r"[0-9]+", have)[:3]) < SKIPS else ""
 
 
 def sha(data: bytes | str) -> str:
@@ -309,4 +320,6 @@ class Collect:
                 self.kit.service("vault").open("collect.key", k.secret)
             except ValueError:
                 bad[f"collect key {k.id}"] = f"{k.app} 的一个总密钥无法解密，用它签名的内容将视为来源未验证。请到“收集”页吊销后重新创建"
+        if db.get_bind().dialect.name == "postgresql" and (have := old_backup()):
+            bad["collect backup"] = f"备份插件 {have} 会把收集到的内容写进备份，撤回或到期后仍留在备份里。请更新到 {'.'.join(map(str, SKIPS))} 或更高版本"
         return bad
