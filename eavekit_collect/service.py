@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import ipaddress
 import json
 import re
 import secrets
@@ -50,6 +51,17 @@ def head_of(master: bytes, app: str) -> str:
 def sign(master: bytes, app: str, name: str, build: str, at: str, nonce: str, raw: bytes) -> str:
     told = f"give1\n{app}/{name}\n{build}\n{at}\n{nonce}\n{sha(raw)}"
     return hmac.new(key_of(master, app, build), told.encode(), "sha256").hexdigest()
+
+
+def net_of(ip: str) -> str:
+    """一个网络算一份。IPv6 一家一户分到的是一整段 /64，按段算。认不出的照原样。"""
+    try:
+        at = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if at.version == 4:
+        return str(at)
+    return str(at.ipv4_mapped or ipaddress.ip_network((int(at), 64), strict=False))
 
 
 def once_only(pairs: list[tuple[str, Any]]) -> dict:
@@ -220,7 +232,7 @@ class Collect:
         """一个网络和一共各数一次。存了新内容的占份数，合并的另外数，宽十倍。"""
         day, times = self.host.now().date().isoformat(), 1 if fresh else AGAIN
         start = f"{row.id} {'sure' if sure else 'loose'} {'new' if fresh else 'same'} "
-        who = self.kit.service("vault").tag("collect.from", f"{day} {ip}")
+        who = self.kit.service("vault").tag("collect.from", f"{day} {net_of(ip)}")
         for name, most in ((sha(who), row.limits["each" if sure else "loose_each"]), ("all", row.limits["total" if sure else "loose_total"])):
             where = (seen.c.day == day, seen.c.who == start + name)
             had = db.scalar(select(seen.c.times).where(*where))

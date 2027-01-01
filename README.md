@@ -95,7 +95,7 @@ import collect from 'eavekit-collect-web/page.js'
 | `limits` | 默认 | 说明 |
 |---|---|---|
 | `bytes` | 65536 | 每份的字节数上限，不能更大 |
-| `each`、`total` | 200、2000 | 已验证来源的内容，单个网络和合计每天接收的份数 |
+| `each`、`total` | 200、2000 | 已验证来源的内容，单个网络和合计每天接收的份数。IPv6 按 /64 网段算一个网络 |
 | `loose_each`、`loose_total` | 10、50 | 未验证来源的内容，单独计算 |
 | `waiting` | 2000 | 未处理的达到该数量时停止接收，处理部分内容后恢复 |
 | `samples` | 3 | 每条最多保留几份不同的内容 |
@@ -153,7 +153,7 @@ import collect from 'eavekit-collect-web/page.js'
 | 键 | 名称 | 默认 | 说明 |
 |---|---|---|---|
 | `collect_url` | 公开地址 | 空 | 例如 `https://www.example.com/give`，用于生成页面上的接口地址，不影响接收 |
-| `collect_space` | 总容量上限 | 512 | 单位 MB，1 到 10240，达到上限后停止接收 |
+| `collect_space` | 总容量上限 | 512 | 单位 MB，1 到 10240，只计算收到的内容，不含回执，达到上限后停止接收新内容 |
 
 ## 权限
 
@@ -227,4 +227,4 @@ EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest
 
 ## 许可证
 
-未公开，暂无许可证。
+[Apache-2.0](LICENSE)

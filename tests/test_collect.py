@@ -397,3 +397,13 @@ def test_right_at_the_limit(ready):
     assert codes == [201, 413]
     fits = [ready.give(master, page="<p>1</p>" * (most // 8) + tail) for tail in ("", "1")]
     assert [r.status_code for r in fits] == [201, 422] and fits[1].json()["field"] == "page"
+
+
+def test_one_network_in_ipv6(ready):
+    """IPv6 同一段 /64 里换地址，仍然算一个网络。"""
+    ready.form(limits={"loose_each": 1, "loose_total": 9})
+    got = []
+    for n, ip in enumerate(("2001:db8:1:2::1", "2001:db8:1:2:ffff::9", "2001:db8:1:3::1", "203.0.113.9", "::ffff:203.0.113.9")):
+        ready.site.client_ip = lambda request, ip=ip: ip
+        got.append(ready.give(school=f"第{n}所").status_code)
+    assert got == [201, 429, 201, 201, 429] and service.net_of("") == ""
