@@ -3,9 +3,11 @@
 import re
 from typing import Annotated, Any, Literal
 
+from eavekit import i18n
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import shape
+from .text import T
 
 KEY = r"^[a-z][A-Za-z0-9]{0,39}$"
 BUILD = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]{0,39}/[a-z0-9]{1,20}")
@@ -46,24 +48,24 @@ class Part(BaseModel):
     @model_validator(mode="after")
     def fits(self) -> "Part":
         if self.kind in ("text", "number", "shape", "rows") and not self.most:
-            raise ValueError(f"{self.key} 必须设置 most")
+            raise ValueError(i18n.local(T("part.most", key=self.key)))
         if self.kind == "text" and self.most > 200:
-            raise ValueError(f"{self.key} 不能超过 200 个字")
+            raise ValueError(i18n.local(T("part.long", key=self.key)))
         if (self.kind == "choice") != bool(self.choices):
-            raise ValueError(f"{self.key}：仅 choice 类型需要设置 choices")
+            raise ValueError(i18n.local(T("part.choices", key=self.key)))
         if (self.kind in ("group", "rows")) != bool(self.fields):
-            raise ValueError(f"{self.key}：仅 group 和 rows 类型需要设置 fields")
+            raise ValueError(i18n.local(T("part.fields", key=self.key)))
         if any(p.fields or p.kind == "shape" for p in self.fields):
-            raise ValueError(f"{self.key} 不支持多层嵌套")
+            raise ValueError(i18n.local(T("part.deep", key=self.key)))
         if any(not re.fullmatch(r"[\u3400-\u9fffA-Za-z]{1,10}", n) for n in self.names):
-            raise ValueError(f"{self.key} 的 names 必须是 1 到 10 个汉字或字母")
+            raise ValueError(i18n.local(T("part.names", key=self.key)))
         apart([p.key for p in self.fields])
         return self
 
 
 def apart(keys: list[str]) -> None:
     if len({*keys}) < len(keys):
-        raise ValueError("字段名重复")
+        raise ValueError(i18n.local(T("part.twice")))
 
 
 def check(parts: list[Part], data: Any, build: str = "") -> None:
@@ -73,52 +75,52 @@ def check(parts: list[Part], data: Any, build: str = "") -> None:
 
 def _group(parts: list[Part], data: Any, where: str, build: str) -> None:
     if not isinstance(data, dict):
-        raise Bad(where, "格式错误")
+        raise Bad(where, T("bad.format"))
     known = {p.key for p in parts}
     if data.keys() - known:
-        raise Bad(where, "包含未定义的字段")
+        raise Bad(where, T("bad.extra"))
     for p in parts:
         here = f"{where}.{p.key}" if where else p.key
         if data.get(p.key) is not None:
             _one(p, data[p.key], here, build)
         elif p.must:
-            raise Bad(here, "为必填项")
+            raise Bad(here, T("bad.must"))
 
 
 def _one(p: Part, value: Any, here: str, build: str) -> None:
-    def ok(fine: Any, why: str = "格式错误") -> None:
+    def ok(fine: Any, why: str = T("bad.format")) -> None:
         if not fine:
             raise Bad(here, why)
 
     text = isinstance(value, str)
     match p.kind:
         case "text":
-            ok(text and value.strip() and len(value) <= p.most, f"最多 {p.most} 个字")
-            ok(value.isprintable() and not ODD.search(value), "包含不允许的内容")
+            ok(text and value.strip() and len(value) <= p.most, T("bad.long", most=p.most))
+            ok(value.isprintable() and not ODD.search(value), T("bad.text"))
         case "choice":
-            ok(text and value in p.choices, "不是有效选项")
+            ok(text and value in p.choices, T("bad.choice"))
         case "number":
-            ok(type(value) is int and p.least <= value <= p.most, f"必须在 {p.least} 到 {p.most} 之间")
+            ok(type(value) is int and p.least <= value <= p.most, T("bad.range", least=p.least, most=p.most))
         case "host":
-            ok(text and HOST.fullmatch(value), "只能包含协议和域名")
+            ok(text and HOST.fullmatch(value), T("bad.host"))
         case "path":
             short = text and len(value) <= 200 and all(len(x) <= 40 for x in value.split("/"))
-            ok(short and PATH.fullmatch(value) and not re.search("[0-9]{5}", value), "只能包含路径，不能带参数或长串字符")
+            ok(short and PATH.fullmatch(value) and not re.search("[0-9]{5}", value), T("bad.path"))
         case "clock":
-            ok(text and CLOCK.fullmatch(value), "格式应为 08:00")
+            ok(text and CLOCK.fullmatch(value), T("bad.clock"))
         case "build":
             ok(isinstance(value, dict) and value.keys() == {"version", "platform"} and all(isinstance(x, str) for x in value.values()))
             mine = f"{value['version']}/{value['platform']}"
-            ok(BUILD.fullmatch(mine) and (not build or mine == build), "与签名中的版本不一致")
+            ok(BUILD.fullmatch(mine) and (not build or mine == build), T("bad.build"))
         case "shape":
-            ok(text and value.strip() and len(value) <= p.most, f"最多 {p.most} 个字符")
+            ok(text and value.strip() and len(value) <= p.most, T("bad.size", most=p.most))
             try:
                 shape.check(value, p.names, p.keep, p.times)
             except shape.Bad as e:
-                raise Bad(here, str(e)) from None
+                raise Bad(here, e.args[0]) from None
         case "group":
             _group(p.fields, value, here, build)
         case "rows":
-            ok(isinstance(value, list) and len(value) <= p.most, f"最多 {p.most} 行")
+            ok(isinstance(value, list) and len(value) <= p.most, T("bad.rows", most=p.most))
             for row in value:
                 _group(p.fields, row, here, build)

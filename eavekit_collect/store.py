@@ -25,7 +25,7 @@ key = Table(
 # 停用的版本，写成「0.17.0/windows」
 stop = Table("collect_stop", meta, Column("app", String(40), primary_key=True), Column("build", String(64), primary_key=True))
 
-ASIDE = "不进备份"  # 交的人撤回了、到期了，就真的没了
+ASIDE = "不进备份"  # i18n: 备份插件认这几个字。交的人撤回了、到期了，就真的没了
 # 一条：几个人交了一样的，合成一条
 item = Table(
     "collect_item", meta,
