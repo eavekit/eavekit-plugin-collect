@@ -10,17 +10,18 @@ from collections.abc import Mapping
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
-from eavekit import Refuse
+from eavekit import Refuse, i18n
 from sqlalchemy import delete, func, insert, select, update
 
 from . import fields
 from .store import body, form, item, key, once, receipt, seen, stop
+from .text import T
 
 DRIFT = 600  # 签名里的时间前后差多少秒以内
 DAY = 24 * 3600 * 1000
 AGAIN = 10  # 合并的不占份数，但一天最多是份数的几倍，免得拿同一份刷
 SIGNED = re.compile(rf"({fields.BUILD.pattern});([0-9]{{1,12}});([0-9a-f]{{32}});([0-9a-f]{{64}})")  # 版本/平台;时间;随机数;签名
-WRONG = "签名无效或已过期"
+WRONG = T("wrong")
 KEYS = 2
 SKIPS = (0, 2, 12)  # 备份插件从这一版起，在 PostgreSQL 上也看表的说明跳过
 
@@ -67,12 +68,12 @@ def net_of(ip: str) -> str:
 def once_only(pairs: list[tuple[str, Any]]) -> dict:
     """同一个键写两遍的不收：查的是一个，存的可能是另一个。"""
     if len({k for k, _ in pairs}) < len(pairs):
-        raise ValueError("重了")
+        raise ValueError("重了")  # i18n: 当场接住，不显示
     return dict(pairs)
 
 
 def no_number(_: str) -> None:
-    raise ValueError("不是数字")
+    raise ValueError("不是数字")  # i18n: 当场接住，不显示
 
 
 class Collect:
@@ -90,7 +91,7 @@ class Collect:
     def form(self, db: Any, id: int, lock: bool = False) -> Any:
         ask = select(form).where(form.c.id == id)
         if (row := db.execute(ask.with_for_update() if lock else ask).first()) is None:
-            raise Refuse("收集项不存在", 404)
+            raise Refuse(T("gone.form"), 404)
         return row
 
     def save(self, db: Any, new: dict) -> int:
@@ -98,9 +99,9 @@ class Collect:
         parts = [fields.Part.model_validate(p) for p in new["fields"]]
         label = next((p for p in parts if p.key == new["label"]), None)
         if label is None or label.kind not in ("text", "choice", "host") or not label.must:
-            raise Refuse("label 指定的字段必须存在，且为必填的文本、选项或网址", 422)
+            raise Refuse(T("label.kind"), 422)
         if not label.same:  # 不然第一个人撤回了，他写的字还当着这一条的名字
-            raise Refuse("label 指定的字段必须设置 same", 422)
+            raise Refuse(T("label.same"), 422)
         where = (form.c.app == new["app"], form.c.name == new["name"])
         if id := db.scalar(select(form.c.id).where(*where)):
             db.execute(update(form).where(form.c.id == id).values(**new))
@@ -125,7 +126,7 @@ class Collect:
     def give_key(self, db: Any, app: str) -> str:
         """给一个软件发一把总密钥，全文只在这次返回。"""
         if db.scalar(select(func.count()).select_from(key).where(key.c.app == app)) >= KEYS:
-            raise Refuse("最多两个密钥，请先吊销旧密钥", 409)
+            raise Refuse(T("keys.full"), 409)
         master = secrets.token_hex(32)
         db.execute(insert(key).values(app=app, secret=self.kit.service("vault").seal("collect.key", master), at=self.time()))
         return master
@@ -133,7 +134,7 @@ class Collect:
     def drop_key(self, db: Any, id: int) -> str:
         app = db.scalar(select(key.c.app).where(key.c.id == id))
         if app is None:
-            raise Refuse("密钥不存在", 404)
+            raise Refuse(T("gone.key"), 404)
         db.execute(delete(key).where(key.c.id == id))
         return app
 
@@ -168,7 +169,7 @@ class Collect:
 
     def find(self, db: Any, app: str, name: str) -> Any:
         if (row := db.execute(select(form).where(form.c.app == app, form.c.name == name)).first()) is None:
-            raise Refuse("收集项不存在", 404)
+            raise Refuse(T("gone.form"), 404)
         return row
 
     def used(self, db: Any) -> int:
@@ -178,9 +179,9 @@ class Collect:
         """为什么收不下了，空的是还能收。"""
         waiting = db.scalar(select(func.count()).select_from(item).where(item.c.form == row.id, item.c.done.is_(False)))
         if waiting >= row.limits["waiting"]:
-            return f"{waiting} 条未处理"
+            return T("full.waiting", n=waiting)
         if self.used(db) >= int(self.host.setting("collect_space")) << 20:
-            return "容量已满"
+            return T("full.space")
         return ""
 
     def door(self, db: Any, app: str, name: str) -> dict:
@@ -191,14 +192,14 @@ class Collect:
         """收一份，返回回执。先看签名和内容，都对了才占住这种收集来数份数。"""
         row = self.find(db, app, name)
         if not row.open:
-            raise Refuse("已停止接收", 503)
+            raise Refuse(T("closed"), 503)
         if len(raw) > row.limits["bytes"]:
-            raise Refuse("内容过大", 413)
+            raise Refuse(T("big"), 413)
         build, nonce = self._signed(db, row, heads, raw)
         try:
             data = json.loads(raw.decode(), object_pairs_hook=once_only, parse_constant=no_number, parse_float=no_number)
         except (ValueError, RecursionError):
-            raise Refuse("格式错误", 422) from None
+            raise Refuse(T("bad.format"), 422) from None
         parts = self.parts(row)
         fields.check(parts, data, build)
         neat = json.dumps(data, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
@@ -208,7 +209,7 @@ class Collect:
     def _keep(self, db: Any, id: int, label: str, same: str, neat: str, build: str, nonce: str, ip: str) -> str:
         row, now, sure = self.form(db, id, lock=True), self.time(), bool(build)  # 同一种排着队，数得准，也不会两个人各起一条
         if not row.open:
-            raise Refuse("已停止接收", 503)
+            raise Refuse(T("closed"), 503)
         if sure:
             if db.scalar(select(once.c.at).where(once.c.form == id, once.c.nonce == nonce)):
                 raise Refuse(WRONG, 401)
@@ -218,7 +219,7 @@ class Collect:
         twin = next((b.id for b in held if b.hash == sha(neat)), None)
         fresh = twin is None and len(held) < row.limits["samples"]
         if fresh and (why := self.full(db, row)):
-            raise Refuse(f"暂时无法接收：{why}", 503)
+            raise Refuse(T("full", why=why), 503)
         self._count(db, row, sure, fresh, ip)
         if one is None:
             one = db.execute(insert(item).values(form=id, same=same, label=label, sure=sure, done=False, note="", at=now)).inserted_primary_key[0]
@@ -237,7 +238,7 @@ class Collect:
             where = (seen.c.day == day, seen.c.who == start + name)
             had = db.scalar(select(seen.c.times).where(*where))
             if (had or 0) >= most * times:
-                raise Refuse("今日提交已达上限，请明天再试", 429)
+                raise Refuse(T("tries"), 429)
             db.execute(update(seen).where(*where).values(times=had + 1) if had else insert(seen).values(day=day, who=start + name, times=1))
 
     def _slip(self, db: Any, app: str, name: str, slip: str) -> Any:
@@ -270,7 +271,7 @@ class Collect:
         rows = db.execute(select(form).order_by(form.c.app, form.c.id)).all()
         return {
             "url": self.host.setting("collect_url").rstrip("/"), "used": self.used(db), "space": int(self.host.setting("collect_space")) << 20,
-            "forms": [{**r._mapping, "fresh": count.get((r.id, False), 0), "done": count.get((r.id, True), 0), "full": self.full(db, r)} for r in rows],
+            "forms": [{**r._mapping, "fresh": count.get((r.id, False), 0), "done": count.get((r.id, True), 0), "full": i18n.local(self.full(db, r))} for r in rows],
             "keys": [{"id": k.id, "app": k.app, "at": k.at} for k in db.execute(select(key).order_by(key.c.id))],
             "stops": [{"app": s.app, "build": s.build} for s in db.execute(select(stop).order_by(stop.c.app, stop.c.build))],
         }
@@ -285,7 +286,7 @@ class Collect:
 
     def one(self, db: Any, id: int) -> dict:
         if (row := db.execute(select(item).where(item.c.id == id)).first()) is None:
-            raise Refuse("内容不存在或已删除", 404)
+            raise Refuse(T("gone.item"), 404)
         people = db.scalar(select(func.count()).select_from(receipt).where(receipt.c.item == id))
         held = db.execute(select(body).where(body.c.item == id).order_by(body.c.id)).all()
         return {"id": id, "form": row.form, "label": row.label, "sure": row.sure, "done": row.done, "note": row.note, "at": row.at, "people": people,
@@ -326,12 +327,12 @@ class Collect:
 
     def checks(self, db: Any) -> dict[str, str]:
         rows = db.execute(select(form).where(form.c.open)).all()
-        bad = {f"collect {r.app}/{r.name}": f"{r.app} 的{r.title}已停止接收：{why}，请到“收集”页处理" for r in rows if (why := self.full(db, r))}
+        bad = {f"collect {r.app}/{r.name}": T("warn.full", app=r.app, title=r.title, why=why) for r in rows if (why := self.full(db, r))}
         for k in db.execute(select(key)):
             try:
                 self.kit.service("vault").open("collect.key", k.secret)
             except ValueError:
-                bad[f"collect key {k.id}"] = f"{k.app} 的一个总密钥无法解密，用它签名的内容将视为来源未验证。请到“收集”页吊销后重新创建"
+                bad[f"collect key {k.id}"] = T("warn.key", app=k.app)
         if db.get_bind().dialect.name == "postgresql" and (have := old_backup()):
-            bad["collect backup"] = f"备份插件 {have} 会把收集到的内容写进备份，撤回或到期后仍留在备份里。请更新到 {'.'.join(map(str, SKIPS))} 或更高版本"
+            bad["collect backup"] = T("warn.backup", have=have, want=".".join(map(str, SKIPS)))
         return bad

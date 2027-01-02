@@ -407,3 +407,15 @@ def test_one_network_in_ipv6(ready):
         ready.site.client_ip = lambda request, ip=ip: ip
         got.append(ready.give(school=f"第{n}所").status_code)
     assert got == [201, 429, 201, 201, 429] and service.net_of("") == ""
+
+
+def test_in_english(ready):
+    """后台和软件收到的报错都跟着请求的语言走，不带就是站点的第一种。"""
+    ready.site.languages = ("zh-CN", "en")
+    en = {"accept-language": "en"}
+    assert ready.give(head=en, school=" ").json() == {"detail": "At most 40 characters", "field": "school"}
+    assert ready.give(school=" ").json()["detail"] == "最多 40 个字"
+    assert ready.give(head=en, page="<td>张三</td>").json()["detail"] == "Contains unmasked text or unsupported symbols"
+    twice = SCHOOL | {"fields": SCHOOL["fields"] * 2}
+    assert "Duplicate field names" in ready.web.post("/collect/forms", json=twice, headers=en).text
+    assert ready.web.get("/collect/items/99", headers=en).json()["detail"] == "The submission doesn't exist or was deleted"

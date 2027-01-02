@@ -1,12 +1,13 @@
 """收集。能收哪些字段在 fields.py，网页结构怎么查在 shape.py，表在 store.py，收、撤回和清理在 service.py。"""
 
-from eavekit import Migration, Permission, Plugin, Setting, Task, public
+from eavekit import Migration, Permission, Plugin, Setting, Task, i18n, public
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import service, store
 from .fields import BUILD, KEY, Bad, Part, apart
+from .text import T
 
 SLUG = r"^[a-z0-9][a-z0-9-]{0,39}$"
 BIGGEST = 64 << 10
@@ -80,7 +81,7 @@ class Collect(Plugin):
     title = "收集"
     tags = ("网站", "工具")
     protocol = "0.1"
-    version = "0.1.2"
+    version = "0.1.3"
     project = "eavekit/eavekit-plugin-collect"
     needs = ("vault", "step_up")
     uses = ("people",)
@@ -88,14 +89,14 @@ class Collect(Plugin):
     metadata = store.meta
     migrations = (Migration("keep_out_of_backups", store.keep_out_of_backups, new_site=True), Migration("survive_a_crash", store.survive_a_crash))
     permissions = (
-        Permission("collect:read", "查看收集内容", "收集"),
-        Permission("collect:manage", "管理收集项、内容和密钥", "收集"),
+        Permission("collect:read", T("perm.read"), T("plugin.title")),
+        Permission("collect:manage", T("perm.manage"), T("plugin.title")),
     )
     settings = (
-        Setting("collect_url", "公开地址", "", "例如 https://www.example.com/give，用于生成页面上的接口地址"),
-        Setting("collect_space", "总容量上限", 512, "达到上限后停止接收，处理部分内容后自动恢复", unit="MB", least=1, most=10240),
+        Setting("collect_url", T("set.url"), "", T("set.url.help")),
+        Setting("collect_space", T("set.space"), 512, T("set.space.help"), unit="MB", least=1, most=10240),
     )
-    tasks = (Task("删除到期的收集内容", "sweep", 60),)
+    tasks = (Task("删除到期的收集内容", "sweep", 60, title=T("task.sweep")),)
     slots = {"monitor.checks": "checks"}
 
     def setup(self, kit):
@@ -110,7 +111,7 @@ class Collect(Plugin):
     def tell(self, db, title):
         host = self.kit.host
         if "people" in host.capabilities:
-            host.notify(db, host.who_can(db, "collect:manage"), "collect.key", title, "如非本人操作，请立即检查后台", host.page("/collect"))
+            host.notify(db, host.who_can(db, "collect:manage"), "collect.key", title, T("note.check"), host.page("/collect"))
 
     def routers(self):
         host, it, api = self.kit.host, self.collect, APIRouter(prefix="/collect")
@@ -124,7 +125,7 @@ class Collect(Plugin):
         @api.post("/forms")
         def save(body: Form, request: Request, me=manage(), db=host.db()):
             """加一种收集，已经有的就换字段和限制。新加的先关着"""
-            host.step_up(db, request, me, "编辑收集项")
+            host.step_up(db, request, me, T("step.save"))
             it.save(db, body.model_dump())
             host.audit(db, me, "collect.form", f"{body.app}/{body.name}", body.title)
             db.commit()
@@ -141,7 +142,7 @@ class Collect(Plugin):
         @api.post("/forms/{id}/remove")
         def remove(id: int, request: Request, me=manage(), db=host.db()):
             """删掉一种收集和收来的全部内容"""
-            host.step_up(db, request, me, "删除收集项")
+            host.step_up(db, request, me, T("step.remove"))
             row = it.remove(db, id)
             host.audit(db, me, "collect.remove", f"{row.app}/{row.name}")
             db.commit()
@@ -176,17 +177,17 @@ class Collect(Plugin):
         @api.post("/keys")
         def give(body: App, request: Request, me=manage(), db=host.db()):
             """给一个软件发一把总密钥，全文只在这次返回"""
-            host.step_up(db, request, me, "创建收集总密钥")
+            host.step_up(db, request, me, T("step.key"))
             key = it.give_key(db, body.app)
             host.audit(db, me, "collect.key", body.app)
-            self.tell(db, f"已为 {body.app} 创建收集总密钥")
+            self.tell(db, T("note.key", app=body.app))
             db.commit()
             return {"key": key}
 
         @api.post("/keys/{id}/remove")
         def take_back(id: int, request: Request, me=manage(), db=host.db()):
             """作废一把总密钥，用它打的包以后按没核对来源算"""
-            host.step_up(db, request, me, "吊销收集总密钥")
+            host.step_up(db, request, me, T("step.key.off"))
             host.audit(db, me, "collect.key_off", it.drop_key(db, id))
             db.commit()
             return it.look(db)
@@ -212,7 +213,7 @@ class Collect(Plugin):
             try:
                 slip = it.take(db, app, name, data, request.headers, host.client_ip(request))
             except Bad as e:
-                return JSONResponse({"detail": e.why, "field": e.field}, 422)
+                return JSONResponse({"detail": i18n.local(e.why), "field": e.field}, 422)
             db.commit()
             return {"receipt": slip}
 

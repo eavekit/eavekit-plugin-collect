@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { readdirSync } from 'node:fs'
 import { register } from 'node:module'
 import { test } from 'node:test'
 
 // 检查时不装 eavekit-web，给最小的替身。认不认得由框架那边拿真的再查一遍
 const stub = 'data:text/javascript,' + encodeURIComponent('export const definePlugin = x => x; export const reactive = x => x; export const h = (tag, more, inside) => ({ tag, more, inside }); export const watch = () => {}; export const [onMounted, onUnmounted] = []')
-register('data:text/javascript,' + encodeURIComponent(`export const resolve = (name, at, next) => ['eavekit-web', 'vue'].includes(name) ? { url: ${JSON.stringify(stub)}, shortCircuit: true } : next(name, at)`))
-const { collectPlugin, createCollect, size, told } = await import('./index.js'), { default: collect } = await import('./page.js')
+// 取文字的那份用 vendor 里真的
+const vendor = new URL('../vendor/', import.meta.url), file = readdirSync(vendor).filter(x => x.startsWith('eavekit-web-')).sort().at(-1)
+const i18n = 'data:text/javascript,' + encodeURIComponent(execFileSync('tar', ['-xzOf', file, 'package/i18n.js'], { cwd: vendor, encoding: 'utf8' }))
+const fake = JSON.stringify({ 'eavekit-web': stub, vue: stub, 'eavekit-web/i18n.js': i18n })
+register('data:text/javascript,' + encodeURIComponent(`const fake = ${fake}; export const resolve = (name, at, next) => fake[name] ? { url: fake[name], shortCircuit: true } : next(name, at)`))
+const { collectPlugin, createCollect, size, told } = await import('./index.js'), { words } = await import('./text.js'), { default: collect } = await import('./page.js')
 
 test('报名字和版本', () => {
   assert.deepEqual(collectPlugin(), { name: 'collect', protocol: '0.1', blocks: [], slots: {} })
@@ -20,6 +26,11 @@ test('大小和每种字段写成人看的', () => {
   assert.deepEqual(['rows', 'group', 'build'].map(kind => told({ kind, fields: [no] }, '甲')), ['"甲"', '"甲"', '"甲"'])
   assert.deepEqual([told({ kind: 'text' }, { n: 1 }), told({ kind: 'text' }, [1]), told({ kind: 'rows', fields: [no] }, [1])], ['{"n":1}', '[1]', '[1]'])
   assert.deepEqual([told({ kind: 'text' }, null), told({ kind: 'rows', fields: [] }, [])], ['无', '无'])
+})
+test('英文站点：内容和报错都换', () => {
+  const at = { key: 'at', name: 'Start', kind: 'clock' }, t = words({ lang: 'en' })
+  assert.deepEqual([told({ kind: 'group', fields: [at, at] }, {}, t), told({ kind: 'rows', fields: [at] }, [], t)], ['Start None, Start None', 'None'])
+  assert.throws(() => createCollect({ api: {}, lang: 'en' }).save('{'), /Invalid JSON/)
 })
 test('接着往后取，不重；换了一种以后，先前那次晚到的不要', async () => {
   const wait = [], c = createCollect({ api: { get: (path, { after }) => new Promise(done => wait.push(rows => done({ rows: rows.map(id => ({ id })), more: true, path, after }))) } })

@@ -2,9 +2,9 @@
 
 # 收集
 
-[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.1.2-blue)](https://github.com/eavekit/eavekit-plugin-collect/releases/latest)
+[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-0.1.3-blue)](https://github.com/eavekit/eavekit-plugin-collect/releases/latest)
 [![测试](https://github.com/eavekit/eavekit-plugin-collect/actions/workflows/check.yml/badge.svg?event=pull_request)](https://github.com/eavekit/eavekit-plugin-collect/actions/workflows/check.yml)
-[![框架](https://img.shields.io/badge/%E6%A1%86%E6%9E%B6-%E2%89%A5%200.1.25-blue)](https://github.com/eavekit/eavekit/releases)
+[![框架](https://img.shields.io/badge/%E6%A1%86%E6%9E%B6-%E2%89%A5%200.1.32-blue)](https://github.com/eavekit/eavekit/releases)
 [![Python](https://img.shields.io/badge/Python-%E2%89%A5%203.12-blue)](https://www.python.org/downloads/)
 
 接收软件用户自愿提交的内容，支持字段校验、来源验证、撤回和到期删除。
@@ -17,12 +17,13 @@
 - 正式版打包时放入独立的密钥，提交的内容带有签名，可以识别是否由软件提交。某个版本的密钥泄露时，可以单独停用该版本。
 - 相同的内容合并为一条，只记录提交的人数。处理后点击“标为完成”，内容立即删除。
 - 提交者获得一张回执，可以撤回，也可以查询处理结果。
+- 界面支持简体中文和英文。
 
 不支持：识别和记录提交者身份。收到的内容只作为文字保存，不会运行。安装包中的密钥可以被提取，因此签名只能阻止大部分无关提交，是否采用仍需站长查看后决定。
 
 ## 安装和开关
 
-需要协议 0.1，支持 SQLite、PostgreSQL、MySQL 和 MariaDB，创建插件时无需参数，支持多个进程。
+需要协议 0.1、框架 0.1.32，支持 SQLite、PostgreSQL、MySQL 和 MariaDB，创建插件时无需参数，支持多个进程。
 
 ```bash
 pip install vendor/*.whl
@@ -205,7 +206,7 @@ import collect from 'eavekit-collect-web/page.js'
 
 ## 升级记录
 
-### 0.1.2
+### 0.1.3
 
 各版本的更新内容、升级方法和能否回退，见 [CHANGELOG.md](CHANGELOG.md)。
 
